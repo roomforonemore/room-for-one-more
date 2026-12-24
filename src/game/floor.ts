@@ -1,3 +1,4 @@
+import { only } from '../testing.ts';
 import { TUNING as T, type Level } from './tuning.ts';
 
 export type Rng = () => number;
@@ -62,6 +63,7 @@ export function distanceAt(w: Walker, time: number): number {
 
 /** How many people and monsters are waiting. The first floors are fixed, to teach the rules. */
 function pickLine(floor: number, rng: Rng): { people: number; monsters: number } {
+  if (only) return { people: 1 + Math.floor(rng() * 2), monsters: 1 };
   if (floor === 1) return { people: 2, monsters: 0 };
   if (floor === 2) return { people: 1, monsters: 1 };
 

@@ -18,6 +18,7 @@ import {
   saveTone,
   type Shift,
 } from './settings.ts';
+import { only } from './testing.ts';
 import { TONES, type ToneName } from './tones.ts';
 import { Stage } from './view/stage.ts';
 
@@ -91,7 +92,7 @@ function start(): void {
 
 function finish(ended: Run): void {
   const { score, ending, floor } = ended;
-  const record = score > loadBest(shift());
+  const record = !only && score > loadBest(shift());
   if (record) saveBest(shift(), score);
 
   const perfect = ending === 'finished' && score === shiftLength;

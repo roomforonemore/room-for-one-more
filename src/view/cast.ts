@@ -1,4 +1,5 @@
 import type { Floor, Walker } from '../game/floor.ts';
+import { only } from '../testing.ts';
 import type { Species, Tone } from '../tones.ts';
 
 export const COSTUMES = ['bellhop', 'socialite', 'businessman', 'kid', 'tourist', 'granny'] as const;
@@ -37,6 +38,10 @@ export function castFloor({ walkers, disguise }: Floor, { species, disguiseFrom 
   return walkers.map((w, i) => {
     const costume = COSTUMES[(offset + i) % COSTUMES.length]!;
     if (w.kind === 'person') return { costume, species: null, flaw: null };
+    const flaw = FLAWS.find((name) => name === only);
+    if (flaw) return { costume, species: null, flaw };
+    const chosen = species.find((name) => name === only);
+    if (chosen) return { costume, species: chosen, flaw: null };
     // The one that comes sprinting out of the dark isn't pretending to be anybody.
     const disguised = !w.lurker && roll(w, 1) < disguiseChance(disguise, disguiseFrom);
     return disguised
