@@ -430,8 +430,8 @@ function hat(key: string, profile: readonly (readonly [number, number])[], mater
   material.side = THREE.DoubleSide;
 }
 
-/** Dresses a person. `stretch` lengthens the forearms, for the one flaw that needs it. */
-function dress(costume: Costume, look: number, stretch: number, eyes: 'living' | 'staring' | 'hollow', fangs: boolean): Build & { face3d: Face } {
+/** Dresses a person. */
+function dress(costume: Costume, look: number, eyes: 'living' | 'staring' | 'hollow', fangs: boolean): Build & { face3d: Face } {
   const tone = SKIN[Math.floor(look * 997) % SKIN.length]!;
   const flesh = skin(tone);
   const faceSkin = skin(tone, { painted: true });
@@ -440,7 +440,7 @@ function dress(costume: Costume, look: number, stretch: number, eyes: 'living' |
   const brass = new THREE.MeshStandardMaterial({ color: 0x9c7a3a, roughness: 0.35, metalness: 0.7 });
 
   const assemble = (clothes: Omit<Clothes, 'flesh' | 'shoes' | 'stretch'> & { shoes?: THREE.Material }, kind: FaceKind, extra: Partial<Build> = {}) => {
-    const body = buildBody({ flesh, shoes: leather, stretch, ...clothes });
+    const body = buildBody({ flesh, shoes: leather, ...clothes });
     const face3d = buildFace(body.bones.head, kind, faceSkin, eyes, fangs);
     return { ...body, face3d, openMaw: face3d.open, step: 0.75, ...extra };
   };
@@ -476,7 +476,7 @@ function dress(costume: Costume, look: number, stretch: number, eyes: 'living' |
       b.bones.torso.add(fur(coat, 'coat', 0x9a8a76));
       for (const [i, arm] of b.bones.arms.entries()) {
         arm.add(fur(form('fursleeve', [[0.034, 0.012, 0.014], [0.01, 0.052, 0.058], [-0.05, 0.066, 0.07], [-0.15, 0.064, 0.066], [-0.31, 0.058, 0.06]]), 'sleeve', 0x9a8a76));
-        b.elbows[i]!.add(fur(form(`furcuff:${stretch}`, [[0.02, 0.056, 0.058], [-0.12, 0.058, 0.06], [-0.22 - stretch, 0.064, 0.066]]), `cuff:${stretch}`, 0x9a8a76));
+        b.elbows[i]!.add(fur(form('furcuff', [[0.02, 0.056, 0.058], [-0.12, 0.058, 0.06], [-0.22, 0.064, 0.066]]), 'cuff', 0x9a8a76));
       }
       put(b.face3d.skull, scalpHair('swept', 0.058, -0.06, 0.009), hair(hairColor));
       put(b.face3d.skull, form('chignon', [[-0.05, 0.004, 0.004], [-0.035, 0.036, 0.03], [0, 0.047, 0.038], [0.035, 0.034, 0.03], [0.05, 0.004, 0.004]], { folds: 0.002 }), hair(hairColor), [0, 0.035, -0.105]);
@@ -491,7 +491,7 @@ function dress(costume: Costume, look: number, stretch: number, eyes: 'living' |
       short(b.face3d.skull);
       const felt = cloth(0x191a1e);
       hat('fedora', [[0, 0.088], [0.03, 0.094], [0.066, 0.084], [0.079, 0.04], [0.084, 0.002], [0.115, -0.006], [0.138, 0.001]], felt, b.face3d.skull, [0, 0.056, -0.004], [-0.06, 0, 0]);
-      const bag = group(b.elbows[1]!, [0, -0.36 - stretch, 0]);
+      const bag = group(b.elbows[1]!, [0, -0.36, 0]);
       put(bag, shared('bag', () => new THREE.BoxGeometry(0.09, 0.27, 0.4, 2, 2, 2)), new THREE.MeshStandardMaterial({ color: 0x2d1a10, roughness: 0.5 }), [0, -0.14, 0]);
       for (const z of [-0.1, 0.1]) put(bag, shared('clasp', () => new THREE.BoxGeometry(0.096, 0.03, 0.03)), brass, [0, -0.03, z]);
       return b;
@@ -568,7 +568,7 @@ function dress(costume: Costume, look: number, stretch: number, eyes: 'living' |
       const wire = new THREE.MeshStandardMaterial({ color: 0x8c8371, metalness: 0.8, roughness: 0.3 });
       for (const s of [-1, 1]) put(b.face3d.skull, shared('rim', () => new THREE.TorusGeometry(0.019, 0.0014, 8, 28)), wire, [s * 0.031, 0.008, 0.086]);
       put(b.face3d.skull, shared('bridge', () => new THREE.CylinderGeometry(0.0013, 0.0013, 0.024, 6).rotateZ(Math.PI / 2)), wire, [0, 0.013, 0.09]);
-      put(b.elbows[1]!, form('handbag', [[-0.14, 0.05, 0.11], [-0.1, 0.055, 0.12], [0, 0.03, 0.09], [0.02, 0.01, 0.06]]), leather, [0, -0.42 - stretch, 0]);
+      put(b.elbows[1]!, form('handbag', [[-0.14, 0.05, 0.11], [-0.1, 0.055, 0.12], [0, 0.03, 0.09], [0.02, 0.01, 0.06]]), leather, [0, -0.42, 0]);
       return b;
     }
   }
@@ -586,14 +586,13 @@ export function buildLifelike({ look }: Walker, { costume, species, flaw }: Role
 }
 
 function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
-  const { face3d, ...build } = dress(costume, look, flaw === 'arms' ? 0.36 : 0, flaw === 'eyes' ? 'hollow' : flaw === 'grin' ? 'staring' : 'living', flaw !== null);
+  const { face3d, ...build } = dress(costume, look, flaw === 'eyes' ? 'hollow' : flaw === 'grin' ? 'staring' : 'living', flaw !== null);
   const scale = build.scale ?? 1;
   build.face = { height: (flaw === 'jaw' ? 1.36 : 1.53) * scale, depth: 0.19 * scale };
   if (!flaw) return build;
   build.jaw = 2.3;
   build.lurch = 0.04;
   build.twitch = 0.07;
-  if (flaw === 'arms') build.carry = [-0.12, -0.12];
   if (flaw === 'head') build.backward = true;
   if (flaw === 'neck') {
     build.loll = true;

@@ -219,7 +219,7 @@ export class Stage {
     const roles: Role[] = [
       ...COSTUMES.map((costume) => ({ costume, species: null, flaw: null })),
       ...tone.species.map((species) => ({ costume: COSTUMES[0], species, flaw: null })),
-      ...(['grin', 'eyes', 'arms'] as const).map((flaw) => ({ costume: COSTUMES[0], species: null, flaw })),
+      ...(['grin', 'eyes'] as const).map((flaw) => ({ costume: COSTUMES[0], species: null, flaw })),
     ];
     const next = () => {
       const role = roles.shift();

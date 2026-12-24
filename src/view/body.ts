@@ -78,10 +78,10 @@ export interface Outfit {
 }
 
 /** Heights, in meters, of a standard human figure. */
-export const HUMAN = { hip: 0.8, shoulder: 1.34, neck: 1.42, face: 1.62, headRadius: 0.19 };
+export const HUMAN = { hip: 0.8, shoulder: 1.34, neck: 1.42, face: 1.62, headRadius: 0.19, arm: 0.58 };
 
 /** A plain person: everything but the face, hair, and accessories. */
-export function human({ skin, top, bottom, shoes, armLength = 0.58 }: Outfit): Bones {
+export function human({ skin, top, bottom, shoes, armLength = HUMAN.arm }: Outfit): Bones {
   const b = bones(HUMAN.hip, 0.1, HUMAN.shoulder, 0.25, HUMAN.neck);
   for (const leg of b.legs) {
     add(leg, 'tube', bottom, [0.08, HUMAN.hip - 0.06, 0.08], [0, -HUMAN.hip / 2 + 0.03, 0]);

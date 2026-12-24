@@ -6,7 +6,7 @@ export const COSTUMES = ['bellhop', 'socialite', 'businessman', 'kid', 'tourist'
 export type Costume = (typeof COSTUMES)[number];
 
 /** The one thing wrong with a monster dressed as a guest. */
-export const FLAWS = ['arms', 'head', 'grin', 'eyes', 'neck', 'jaw'] as const;
+export const FLAWS = ['head', 'grin', 'eyes', 'neck', 'jaw'] as const;
 export type Flaw = (typeof FLAWS)[number];
 
 /** Who a walker appears to be. People have neither a species nor a flaw; monsters have exactly one. */

@@ -25,19 +25,18 @@ export interface Guest {
 export interface GuestOptions {
   /** 0–1, picks skin and hair. */
   look: number;
-  armLength?: number;
   /** Overrides the skin color. */
   skin?: number;
 }
 
-export function dressGuest(costume: Costume, { look, armLength, skin: skinColor }: GuestOptions): Guest {
+export function dressGuest(costume: Costume, { look, skin: skinColor }: GuestOptions): Guest {
   const skin = paint(skinColor ?? SKIN[Math.floor(look * 997) % SKIN.length]!);
   const hair = paint(HAIR[Math.floor(look * 613) % HAIR.length]!);
   const dark = paint(0x1c1a20);
   const gold = paint(0xe8b84a);
 
   const build = (top: THREE.Material, bottom: THREE.Material, shoes: THREE.Material = dark) =>
-    human({ skin, top, bottom, shoes, armLength });
+    human({ skin, top, bottom, shoes });
 
   /** Eyes, nose, and mouth, added to a body to finish it. */
   const finish = (b: Bones, extra: Partial<Guest> = {}, lips = 0x6b2a2a): Guest => {
@@ -65,7 +64,7 @@ export function dressGuest(costume: Costume, { look, armLength, skin: skinColor 
       for (const s of [-1, 1]) {
         for (let i = 0; i < 4; i++) add(b.torso, 'ball', gold, [0.02, 0.02, 0.015], [s * 0.075, 0.18 + i * 0.1, 0.165]);
         add(b.torso, 'box', gold, [0.11, 0.03, 0.15], [s * 0.2, 0.61, 0]);
-        add(b.arms[s < 0 ? 0 : 1]!, 'tube', gold, [0.067, 0.03, 0.067], [0, -(armLength ?? 0.58) + 0.03, 0]);
+        add(b.arms[s < 0 ? 0 : 1]!, 'tube', gold, [0.067, 0.03, 0.067], [0, -HUMAN.arm + 0.03, 0]);
       }
       add(b.head, 'tube', red, [0.13, 0.11, 0.13], [0.03, FACE_Y + 0.23, 0], [0, 0, -0.16]);
       add(b.head, 'tube', gold, [0.134, 0.025, 0.134], [0.022, FACE_Y + 0.185, 0], [0, 0, -0.16]);
@@ -96,7 +95,7 @@ export function dressGuest(costume: Costume, { look, armLength, skin: skinColor 
       add(b.head, 'tube', felt, [0.29, 0.02, 0.29], [0, FACE_Y + 0.13, 0]);
       add(b.head, 'taper', felt, [0.18, 0.16, 0.18], [0, FACE_Y + 0.21, 0]);
       add(b.head, 'box', hair, [0.13, 0.03, 0.03], [0, FACE_Y - 0.068, R * 0.92]);
-      const hand = -(armLength ?? 0.58) - 0.05;
+      const hand = -HUMAN.arm - 0.05;
       add(b.arms[1]!, 'box', paint(0x7a4a22), [0.09, 0.24, 0.36], [0.02, hand - 0.14, 0]);
       add(b.arms[1]!, 'box', gold, [0.095, 0.03, 0.05], [0.02, hand - 0.06, 0.1]);
       return finish(b, { carry: [0, 0.6] });
@@ -151,7 +150,7 @@ export function dressGuest(costume: Costume, { look, armLength, skin: skinColor 
         add(b.head, 'ball', silver, [0.07, 0.07, 0.07], [s * 0.15, FACE_Y + 0.12, 0.05]);
         add(b.head, 'ring', gold, [0.055, 0.055, 0.05], [s * 0.068, FACE_Y + 0.03, R * 0.98]);
       }
-      const hand = -(armLength ?? 0.58) - 0.04;
+      const hand = -HUMAN.arm - 0.04;
       add(b.arms[1]!, 'box', paint(0x3e2a52), [0.09, 0.17, 0.26], [0.03, hand - 0.13, 0]);
       add(b.arms[1]!, 'ring', gold, [0.06, 0.07, 0.06], [0.03, hand - 0.03, 0], [0, Math.PI / 2, 0]);
       return finish(b, { scale: 0.9, step: 0.45, carry: [0, 0.7] });

@@ -87,7 +87,7 @@ export function createFigure(walker: Walker, role: Role, lifelike: boolean): Fig
 
 /** A guest, or a monster doing its best impression of one. */
 function buildGuest({ look }: Walker, { costume, flaw }: Role): Build {
-  const guest = dressGuest(costume, { look, armLength: flaw === 'arms' ? 1.08 : undefined });
+  const guest = dressGuest(costume, { look });
   const build: Build = { ...guest };
   if (!flaw) return build;
 
@@ -96,10 +96,6 @@ function buildGuest({ look }: Walker, { costume, flaw }: Role): Build {
   build.lurch = 0.05;
   build.twitch = 0.1;
   switch (flaw) {
-    case 'arms':
-      // Anything carried would drag on the floor.
-      build.carry = [-0.15, -0.15];
-      break;
     case 'head':
       build.backward = true;
       break;
