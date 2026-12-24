@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { footfalls, threat, walkingDistance } from '../src/audio/cues.ts';
 import { CHORDS, MELODY, STEPS_PER_BAR } from '../src/audio/tune.ts';
-import { distanceAt, generateFloor, type Rng } from '../src/game/floor.ts';
+import { distanceAt, floorName, generateFloor, type Rng } from '../src/game/floor.ts';
 import { PleaDeck, PLEAS } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
@@ -173,4 +173,10 @@ Deno.test('people are heard walking all the way in, then stop', () => {
 
 Deno.test('the tune has a chord for every bar', () => {
   assert.equal(MELODY.length, CHORDS.length * STEPS_PER_BAR);
+});
+
+Deno.test('floor names count down to 1, or ever deeper on an endless shift', () => {
+  assert.equal(floorName(1, 10), 'Floor 10');
+  assert.equal(floorName(10, 10), 'Floor 1');
+  assert.equal(floorName(3, Infinity), 'Basement 3');
 });

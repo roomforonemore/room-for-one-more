@@ -36,6 +36,14 @@ export function progress(floor: number, shiftLength: number): number {
   return Math.min(1, (floor - 1) / Math.max(1, shiftLength - 1));
 }
 
+/**
+ * What the sign says at the nth stop. The car is going down: a fixed shift ends on floor 1,
+ * and an endless one starts in the basement and keeps sinking.
+ */
+export function floorName(stop: number, shiftLength: number): string {
+  return shiftLength === Infinity ? `Basement ${stop}` : `Floor ${shiftLength - stop + 1}`;
+}
+
 /** Least time between the last person and the first monster. */
 export function monsterGap(level: Level, hard: number): number {
   return level.gapStart + (level.gapMin - level.gapStart) * hard;

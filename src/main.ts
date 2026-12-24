@@ -1,4 +1,5 @@
 import { Sound } from './audio/sound.ts';
+import { floorName } from './game/floor.ts';
 import { Run } from './game/run.ts';
 import { PleaDeck } from './game/pleas.ts';
 import { LEVELS, TUNING as T, type LevelName } from './game/tuning.ts';
@@ -88,7 +89,7 @@ function finish(ended: Run): void {
   }[ending!];
   const result = `${outOf(score, shiftLength)} clean floors.`;
   summary.textContent = [
-    ending === 'finished' ? result : `You made it to floor ${floor.number}. ${result}`,
+    ending === 'finished' ? result : `You made it down to ${floorName(floor.number, shiftLength).toLowerCase()}. ${result}`,
     record ? 'New best!' : '',
   ].join(' ').trim();
   startButton.textContent = 'Work another shift';
@@ -121,7 +122,7 @@ function updatePleas(current: Run): void {
 
 function updateHud(current: Run): void {
   const { phase, floor, leftBehind } = current;
-  setText(floorLabel, shiftLength === Infinity ? `Floor ${floor.number}` : `Floor ${floor.number} / ${shiftLength}`);
+  setText(floorLabel, floorName(floor.number, shiftLength));
   setText(scoreLabel, `Clean: ${current.score}`);
   setText(strikesLabel, '✕'.repeat(current.strikes) + '·'.repeat(T.maxStrikes - current.strikes));
   strikesLabel.ariaLabel = `${current.strikes} of ${T.maxStrikes} strikes`;

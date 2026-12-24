@@ -64,13 +64,14 @@ export class Stage {
       door.position.x = side * (DOOR.width / 4 + (doorOpen * DOOR.width) / 2);
     });
 
-    // The car goes up, so the shaft wall slides down past the glass: over the old floor, then off the new one.
+    // The car goes down, so the shaft wall slides up past the glass: over the old floor, then off the new one.
     // With no old floor to leave (the menu and the first ride), it starts out covering the glass.
     const ridden = riding ? run.phaseTime / T.rideTime : 0;
-    const slide = SHAFT.clear - (SHAFT.clear + SHAFT.length) * smoothstep(ridden, 0, 1);
+    const below = -SHAFT.length - 0.1;
+    const slide = below + (SHAFT.clear - below) * smoothstep(ridden, 0, 1);
     const leaving = run !== null && run.clock >= 0;
     this.shaft.visible = !run || riding;
-    this.shaft.position.y = leaving ? slide : Math.min(slide, -0.1);
+    this.shaft.position.y = leaving ? slide : Math.max(slide, SHAFT.clear - SHAFT.length);
 
     if (run) run.floor.walkers.forEach((w, i) => this.placeFigure(run, w, this.figures[i]!, time));
 
