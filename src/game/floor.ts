@@ -1,0 +1,107 @@
+import { TUNING as T, type Level } from './tuning.ts';
+
+export type Rng = () => number;
+export type Kind = 'person' | 'monster';
+
+export interface Walker {
+  id: number;
+  kind: Kind;
+  /** When they cross the line on the floor, counted from the moment the doors are fully open. */
+  arriveAt: number;
+  speed: number;
+  /** Sideways position in the hallway, -1 to 1. */
+  lane: number;
+  /** 0–1 value the view uses to vary appearance. */
+  look: number;
+  /** Not part of the visible line: only comes if the doors stay open too long. */
+  lurker: boolean;
+}
+
+export interface Floor {
+  number: number;
+  /** In order of arrival. Always ends with at least one monster, if only a lurker. */
+  walkers: Walker[];
+  /** 0 = monsters are obvious, 1 = as human-looking as they get. */
+  disguise: number;
+  /** 0 = well lit, 1 = darkest. */
+  darkness: number;
+}
+
+/**
+ * 0 on the first floor. A fixed shift reaches 1 on its last floor, however long it is;
+ * an endless one (`shiftLength` of Infinity) only approaches 1.
+ */
+export function progress(floor: number, shiftLength: number): number {
+  if (shiftLength === Infinity) return 1 - Math.exp(-(floor - 1) / T.endlessRamp);
+  return Math.min(1, (floor - 1) / Math.max(1, shiftLength - 1));
+}
+
+/** Least time between the last person and the first monster. */
+export function monsterGap(level: Level, hard: number): number {
+  return level.gapStart + (level.gapMin - level.gapStart) * hard;
+}
+
+/** Meters from the line at a given time; negative once they are past it. */
+export function distanceAt(w: Walker, time: number): number {
+  return w.speed * (w.arriveAt - time);
+}
+
+/** How many people and monsters are waiting. The first floors are fixed, to teach the rules. */
+function pickLine(floor: number, rng: Rng): { people: number; monsters: number } {
+  if (floor === 1) return { people: 2, monsters: 0 };
+  if (floor === 2) return { people: 1, monsters: 1 };
+
+  const roll = rng();
+  if (roll < 0.08) return { people: 0, monsters: 0 };
+  if (roll < 0.18) return { people: 0, monsters: 1 + Math.floor(rng() * 2) };
+  if (roll < 0.33) return { people: 1 + Math.floor(rng() * 4), monsters: 0 };
+  const total = 2 + Math.floor(rng() * 3);
+  const monsters = 1 + Math.floor(rng() * Math.min(2, total - 1));
+  return { people: total - monsters, monsters };
+}
+
+export function generateFloor(number: number, shiftLength: number, level: Level, rng: Rng): Floor {
+  const hard = progress(number, shiftLength);
+  const between = (min: number, max: number) => min + rng() * (max - min);
+  const { people, monsters } = pickLine(number, rng);
+  const walkers: Walker[] = [];
+
+  const add = (kind: Kind, arriveAt: number, speed: number, lurker = false) => {
+    // Lines are straight in time, so if each figure starts behind the previous one
+    // and arrives after it, nobody ever overtakes. Speed up as needed to guarantee that.
+    const prev = walkers.at(-1);
+    const minStart = prev ? distanceAt(prev, -T.openTime) + T.minSpacing : 0;
+    const walkTime = arriveAt + T.openTime;
+    const farthest = lurker ? Infinity : T.hallLength;
+    const start = Math.min(Math.max(speed * walkTime, minStart), farthest);
+    walkers.push({
+      id: walkers.length,
+      kind,
+      arriveAt,
+      speed: start / walkTime,
+      lane: between(-1, 1),
+      look: rng(),
+      lurker,
+    });
+  };
+
+  let time = between(2.2, 3.4) - hard * 0.7;
+  for (let i = 0; i < people; i++) {
+    if (i > 0) time += between(0.55, 1.2 - hard * 0.3);
+    add('person', time, between(1.3, 1.7 + hard * 0.8));
+  }
+
+  if (monsters > 0) {
+    if (people > 0) time += monsterGap(level, hard) * between(1, 1.3);
+    time = Math.max(time, T.minReaction);
+    for (let i = 0; i < monsters; i++) {
+      if (i > 0) time += between(0.5, 1);
+      add('monster', time, between(1.4, 1.9 + hard * 1.2));
+    }
+  } else {
+    const wait = people > 0 ? time + T.dawdleTime : T.emptyDawdleTime;
+    add('monster', wait * between(1, 1.15), T.lurkerSpeed, true);
+  }
+
+  return { number, walkers, disguise: hard, darkness: hard };
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Room for One More</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="View from inside the elevator"></canvas>
+
+    <div id="hud" hidden>
+      <div id="floor"></div>
+      <div id="score"></div>
+      <div id="strikes"></div>
+    </div>
+    <p id="message" role="status"></p>
+    <div id="pleas" aria-live="polite"></div>
+    <button id="close" type="button" aria-label="Close doors" hidden>
+      <span aria-hidden="true">▶|◀</span>
+    </button>
+
+    <form id="menu">
+      <h1 id="heading">Room for One More</h1>
+      <p id="summary">Let the people in. Shut the door before anything else gets on.</p>
+      <fieldset>
+        <legend>Floors in your shift</legend>
+        <label><input type="radio" name="length" value="5" /><span>5</span></label>
+        <label><input type="radio" name="length" value="10" /><span>10</span></label>
+        <label><input type="radio" name="length" value="20" /><span>20</span></label>
+        <label><input type="radio" name="length" value="Infinity" /><span>Endless</span></label>
+      </fieldset>
+      <fieldset aria-describedby="level-note">
+        <legend>Difficulty</legend>
+        <label><input type="radio" name="level" value="easy" /><span>Easy</span></label>
+        <label><input type="radio" name="level" value="normal" /><span>Normal</span></label>
+        <label><input type="radio" name="level" value="hard" /><span>Hard</span></label>
+      </fieldset>
+      <p id="level-note"></p>
+      <p id="best"></p>
+      <button id="start" type="submit">Start shift</button>
+      <p class="hint">Click, tap, or press space to close the doors.</p>
+    </form>
+    <button id="mute" type="button" aria-label="Mute sound" title="Mute (M)"></button>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,149 @@
+import { generateFloor, type Floor, type Rng, type Walker } from './floor.ts';
+import { TUNING as T, type Level } from './tuning.ts';
+
+export type Phase =
+  | 'riding'
+  | 'opening'
+  | 'open'
+  | 'closing'
+  | 'closed'
+  | 'caught'
+  | 'over';
+
+export type Ending = 'caught' | 'fired' | 'finished';
+
+/** One playthrough. Knows nothing about rendering: call `update` and read the fields. */
+export class Run {
+  phase: Phase = 'riding';
+  /** Time since the current phase began. */
+  phaseTime = 0;
+  /** Time since the doors were fully open; negative while they are opening. */
+  clock: number = -T.openTime;
+  floor: Floor;
+  score = 0;
+  strikes = 0;
+  /** When the button was pressed: anyone crossing the line later is shut out. Infinite until then. */
+  cutoff = Infinity;
+  ending: Ending | null = null;
+  caughtBy: Walker | null = null;
+
+  readonly shiftLength: number;
+  readonly level: Level;
+  private readonly rng: Rng;
+  private floorDone = false;
+
+  /** `shiftLength` is the number of floors to work; Infinity never ends. */
+  constructor(shiftLength: number, level: Level, rng: Rng = Math.random) {
+    this.shiftLength = shiftLength;
+    this.level = level;
+    this.rng = rng;
+    this.floor = generateFloor(1, shiftLength, level, rng);
+  }
+
+  /** The game's only control. Returns whether the press did anything. */
+  pressClose(): boolean {
+    if (this.phase !== 'open') return false;
+    this.cutoff = this.clock;
+    this.enter('closing');
+    return true;
+  }
+
+  /** 0 = shut, 1 = fully open. */
+  get doorOpen(): number {
+    switch (this.phase) {
+      case 'opening':
+        return Math.min(1, this.phaseTime / T.openTime);
+      case 'open':
+        return 1;
+      case 'closing':
+        return Math.max(0, 1 - this.phaseTime / T.closeTime);
+      case 'caught':
+      case 'over':
+        return this.ending === 'caught' ? 1 : 0;
+      default:
+        return 0;
+    }
+  }
+
+  /** People shut out on this floor: 0 until the button is pressed. */
+  get leftBehind(): number {
+    if (this.clock <= this.cutoff) return 0;
+    return this.floor.walkers.filter((w) => w.kind === 'person' && w.arriveAt > this.cutoff).length;
+  }
+
+  /** Past the line in time, so in the car or hurrying into it. */
+  isAboard(w: Walker): boolean {
+    return w.arriveAt <= this.clock && w.arriveAt <= this.cutoff;
+  }
+
+  /** Call with small steps (the game uses 1/120 s). */
+  update(dt: number): void {
+    if (this.phase === 'over') return;
+    this.phaseTime += dt;
+    if (this.phase !== 'riding') this.clock += dt;
+
+    switch (this.phase) {
+      case 'riding':
+        // Passengers get off mid-ride, while the view has the lights out.
+        if (this.floorDone && this.phaseTime >= T.rideTime / 2) this.nextFloor();
+        if (this.phaseTime >= T.rideTime) {
+          this.clock = -T.openTime;
+          this.enter('opening');
+        }
+        break;
+      case 'opening':
+        if (this.phaseTime >= T.openTime) {
+          this.clock = 0;
+          this.enter('open');
+        }
+        break;
+      case 'open': {
+        const intruder = this.floor.walkers.find((w) => w.kind === 'monster' && this.isAboard(w));
+        if (intruder) {
+          this.caughtBy = intruder;
+          this.ending = 'caught';
+          this.enter('caught');
+        }
+        break;
+      }
+      case 'closing':
+        if (this.phaseTime >= T.closeTime) this.settleFloor();
+        break;
+      case 'closed':
+        if (this.phaseTime >= (this.leftBehind > 0 ? T.strikePause : T.cleanPause)) {
+          if (this.strikes >= T.maxStrikes) {
+            this.ending = 'fired';
+            this.enter('over');
+          } else if (this.floor.number >= this.shiftLength) {
+            this.ending = 'finished';
+            this.enter('over');
+          } else {
+            this.enter('riding');
+          }
+        }
+        break;
+      case 'caught':
+        if (this.phaseTime >= T.caughtTime) this.enter('over');
+        break;
+    }
+  }
+
+  private nextFloor(): void {
+    this.floorDone = false;
+    this.floor = generateFloor(this.floor.number + 1, this.shiftLength, this.level, this.rng);
+    this.clock = -T.openTime;
+    this.cutoff = Infinity;
+  }
+
+  private settleFloor(): void {
+    this.floorDone = true;
+    if (this.leftBehind > 0) this.strikes++;
+    else this.score++;
+    this.enter('closed');
+  }
+
+  private enter(phase: Phase): void {
+    this.phase = phase;
+    this.phaseTime = 0;
+  }
+}

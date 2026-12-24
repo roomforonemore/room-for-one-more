@@ -1,0 +1,50 @@
+/** What the player picks on the menu. */
+export interface Level {
+  /** Whether the line on the hallway floor is visible. It decides who gets in either way. */
+  showLine: boolean;
+  /** Time between the last person and the first monster: starts wide, shrinks to the minimum by the end. */
+  gapStart: number;
+  gapMin: number;
+}
+
+export const LEVELS = {
+  easy: { showLine: true, gapStart: 1.7, gapMin: 0.7 },
+  normal: { showLine: true, gapStart: 1.5, gapMin: 0.4 },
+  hard: { showLine: false, gapStart: 1.5, gapMin: 0.4 },
+} as const satisfies Record<string, Level>;
+
+export type LevelName = keyof typeof LEVELS;
+
+/** Every other number that affects how the game plays. Times in seconds, distances in meters. */
+export const TUNING = {
+  rideTime: 2.0,
+  openTime: 0.7,
+  closeTime: 1.0,
+  /** The line on the hallway floor, in meters from the doors. Whoever is past it at the press gets in. */
+  lineDistance: 1.6,
+  /** How long people take to hurry from the line through the doors. Must be well under closeTime. */
+  boardTime: 0.65,
+  cleanPause: 0.5,
+  /** Long enough to read what the people left behind have to say. */
+  strikePause: 2.0,
+  caughtTime: 1.1,
+  maxStrikes: 3,
+
+  /** Endless shifts only: floors for the difficulty to cover about 63% of its range. */
+  endlessRamp: 12,
+
+  /** The least time the player gets between the doors opening and the last safe press. */
+  minReaction: 1.2,
+  /** How long the doors can stay open after the last person before something comes. */
+  dawdleTime: 2.6,
+  /** The same, for a floor where nobody is waiting. */
+  emptyDawdleTime: 3.6,
+
+  /** The one that comes if you dawdle sprints, so it's only in sight for the last couple of seconds. */
+  lurkerSpeed: 10,
+
+  /** Nobody in line can start farther from the line than this. */
+  hallLength: 22,
+  /** Least distance between two figures when they first appear. */
+  minSpacing: 0.9,
+} as const;
