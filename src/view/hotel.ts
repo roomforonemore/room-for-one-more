@@ -234,6 +234,7 @@ export class Hotel {
       opacity: 0.12,
       depthWrite: false,
     });
+    const rubber = this.paint(0x070606);
     const panel = DOOR.width / 2;
     const stile = (panel - PANE.width) / 2;
     const tall = PANE.top - PANE.bottom;
@@ -247,9 +248,13 @@ export class Hotel {
         block(parts, brass, [0.014, tall, 0.06], [(s * PANE.width) / 2, middle, 0]);
         block(parts, brass, [PANE.width, 0.014, 0.06], [0, middle + (s * tall) / 2, 0]);
       }
+      // A dark rubber edge and a strip of trim where the doors meet, so the seam shows when they're shut.
+      const edge = -side * (panel / 2);
+      block(parts, rubber, [0.011, DOOR.height, 0.06], [edge + side * 0.0055, DOOR.height / 2, 0]);
+      block(parts, brass, [0.009, DOOR.height, 0.064], [edge + side * 0.0175, DOOR.height / 2, 0]);
       // Half a sunrise on each door, meeting where they close.
       for (let i = 0; i < 6; i++) {
-        const angle = (i / 5) * (Math.PI / 2) * 0.94 + 0.05;
+        const angle = (i / 5) * (Math.PI / 2) * 0.86 + 0.16;
         const reach = Math.min(0.72 / Math.max(0.01, Math.sin(angle)), 0.68 / Math.max(0.01, Math.cos(angle)), 0.76);
         const ray = block(parts, brass, [reach - 0.12, 0.014, 0.056], [
           -side * (panel / 2 - Math.sin(angle) * (reach / 2 + 0.06)),
