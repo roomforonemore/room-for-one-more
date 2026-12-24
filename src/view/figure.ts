@@ -4,8 +4,9 @@ import { add, bones, disposeMaterials, glow, human, HUMAN, maw, paint, SMILE_ARC
 import type { Role } from './cast.ts';
 import { dressGuest } from './guests.ts';
 import { buildLifelike } from './lifelike.ts';
+import { noise } from './sculpt.ts';
 
-const { lerp } = THREE.MathUtils;
+const { lerp, smoothstep } = THREE.MathUtils;
 const FACE_Y = HUMAN.face - HUMAN.neck;
 
 export interface Pose {
@@ -46,7 +47,7 @@ export interface Build {
   twitch?: number;
   headTilt?: number;
   backward?: boolean;
-  /** The head swings from side to side, well past where a neck stops. */
+  /** Partway down the hallway the head topples to one side, well past where a neck stops, and stays there. */
   loll?: boolean;
   /** No bob in the walk, as if there were no feet. */
   glide?: boolean;
@@ -76,8 +77,9 @@ export function createFigure(walker: Walker, role: Role, lifelike: boolean): Fig
   const build = lifelike
     ? buildLifelike(walker, role)
     : role.species ? buildMonster(walker, role) : buildGuest(walker, role);
-  // A child's face is too small to read from down the hallway, so a false one gives itself away by floating.
-  if (role.flaw && role.costume === 'kid') build.hover = 0.32;
+  // Some flaws are hard to read from down the hallway: a child's small face, or the back of a head.
+  // Those ones give themselves away by floating.
+  if (role.flaw === 'head' || (role.flaw && role.costume === 'kid')) build.hover = 0.32;
   return animate(walker, build);
 }
 
@@ -88,7 +90,7 @@ function buildGuest({ look }: Walker, { costume, flaw }: Role): Build {
   if (!flaw) return build;
 
   const { head } = guest.bones;
-  build.openMaw = maw(head, 0.16, 0.2, [0, FACE_Y - 0.06, 0.17], 7);
+  if (flaw !== 'jaw') build.openMaw = maw(head, 0.16, 0.2, [0, FACE_Y - 0.06, 0.17], 7);
   build.lurch = 0.05;
   build.twitch = 0.1;
   switch (flaw) {
@@ -100,9 +102,18 @@ function buildGuest({ look }: Walker, { costume, flaw }: Role): Build {
       build.backward = true;
       break;
     case 'jaw':
-      build.openMaw = maw(head, 0.13, 0.17, [0, FACE_Y - 0.17, 0.2], 7);
+      {
+        // Hinged at the top lip, so it grows down over the chest and not up over the eyes.
+        const hinge = new THREE.Group();
+        head.add(hinge);
+        const chasm = maw(hinge, 0.15, 0.17, [0, 0, 0], 7);
+        build.openMaw = (open) => {
+          chasm(open);
+          hinge.position.set(0, FACE_Y - 0.035 - 0.17 * open, 0.2 + 0.04 * open);
+        };
+      }
       build.unhinged = true;
-      build.jaw = 1.9;
+      build.jaw = 2.5;
       guest.mouth.visible = false;
       break;
     case 'neck':
@@ -223,6 +234,20 @@ function buildMonster({ look }: Walker, { species, costume }: Role): Build {
   }
 }
 
+/**
+ * Every second or so, something that floats may skip about for a moment, like a bad film splice.
+ * `ahead` is meters to the doors. The skips die away before the line, so they never mislead about who is past it.
+ */
+function skip(time: number, seed: number, ahead: number): { x: number; z: number } {
+  const [EVERY, LASTS, FRAME] = [1.1, 0.42, 0.075];
+  const moment = Math.floor(time / EVERY);
+  const active = time - moment * EVERY < LASTS && noise(moment + seed * 91) < 0.65;
+  const room = Math.min(1, Math.max(0, (ahead - 2.4) / 2.5));
+  if (!active || room === 0) return { x: 0, z: 0 };
+  const frame = Math.floor(time / FRAME) % 5000;
+  return { x: (noise(frame + seed) - 0.5) * 0.55 * room, z: (noise(frame + seed + 7000) - 0.5) * 1.3 * room };
+}
+
 function animate(walker: Walker, build: Build): Figure {
   const { root, legs, torso, arms, head } = build.bones;
   const { scale = 1, carry = [0, 0], stoop = 0, step: legSwing = 1, lurch = 0, twitch = 0, headTilt = 0, gape = 0, jaw = 1, hover = 0, rise = 0, reach = 0.35 } = build;
@@ -230,6 +255,8 @@ function animate(walker: Walker, build: Build): Figure {
   const hip = torso.position.y;
   const mouthRest = build.mouth?.scale.clone();
   const phase = walker.look * 6;
+  /** How far from the doors it was when first seen. */
+  let start: number | undefined;
   // The stage moves the outside; floating moves the inside.
   const stand = new THREE.Group();
   stand.add(root);
@@ -244,6 +271,11 @@ function animate(walker: Walker, build: Build): Figure {
       const lean = stoop * (1 - rise * lunge) + lunge * 0.1;
       // One foot lands every PI of this; audio/cues.ts counts on the same number.
       const step = stride * 4.2 + phase;
+      if (hover || build.glide) {
+        const { x, z } = skip(smoothTime, walker.look, lunge ? 0 : -smoothStride);
+        root.position.x = x;
+        root.position.z = z;
+      }
       const swing = hover ? 0 : Math.sin(step) * 0.5 * moving;
       root.position.y = hover * (1 - lunge) * (1 + 0.18 * Math.sin(smoothTime * 1.7));
       legs[0]!.rotation.x = swing * legSwing;
@@ -266,9 +298,10 @@ function animate(walker: Walker, build: Build): Figure {
       });
 
       const jerk = Math.sign(Math.sin(time * 5 + phase)) * twitch;
-      // Lingers at each end of the swing, a little over 105 degrees from upright.
-      const sway = Math.sin(time * 2.1 + phase);
-      const loll = build.loll ? Math.sign(sway) * Math.abs(sway) ** 0.7 * 1.87 : 0;
+      // Upright for the first fifth of the walk, then over to 107 degrees by halfway.
+      start ??= -smoothStride;
+      const walked = 1 + smoothStride / start;
+      const loll = build.loll ? (walker.look < 0.5 ? -1 : 1) * 1.87 * smoothstep(walked, 0.2, 0.5) : 0;
       head.rotation.z = (headTilt + loll) * (1 - lunge) + jerk + Math.sin(time * 6 + phase) * 0.12 * plead;
       head.rotation.x = -lean;
       // A backward head comes around to look at you, once it's too late.
@@ -284,7 +317,7 @@ function animate(walker: Walker, build: Build): Figure {
       });
 
       // Stride is minus the distance to the doors, for anyone still in the hallway.
-      const hanging = build.unhinged ? lerp(0.9, jaw * 0.85, 1 - Math.min(1, Math.max(0, (-smoothStride - 2) / 9))) : gape;
+      const hanging = build.unhinged ? lerp(jaw * 0.45, jaw * 0.85, 1 - Math.min(1, Math.max(0, (-smoothStride - 2) / 9))) : gape;
       build.openMaw?.(Math.max(lunge * jaw, plead * (0.55 + 0.35 * Math.sin(time * 7 + phase)), hanging * (0.92 + 0.08 * Math.sin(time * 4 + phase))));
       if (build.mouth && mouthRest) {
         build.mouth.scale.set(lerp(mouthRest.x, 0.045, plead), lerp(mouthRest.y, 0.06, plead), mouthRest.z);

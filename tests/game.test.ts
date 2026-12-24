@@ -1,4 +1,7 @@
+/// <reference lib="dom" />
+// The figures' code mentions browser types, though nothing here needs a browser to run.
 import assert from 'node:assert/strict';
+import type { Object3D } from 'three';
 import { footfalls, threat, walkingDistance } from '../src/audio/cues.ts';
 import { CHORDS, MELODY, STEPS_PER_BAR } from '../src/audio/tune.ts';
 import { distanceAt, floorName, generateFloor, type Rng, type Walker } from '../src/game/floor.ts';
@@ -6,7 +9,8 @@ import { PleaDeck } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
 import { flicker, TONES } from '../src/tones.ts';
-import { castFloor, disguiseChance } from '../src/view/cast.ts';
+import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
+import { createFigure } from '../src/view/figure.ts';
 
 const STEP = 1 / 120;
 
@@ -259,4 +263,45 @@ Deno.test('the front of the line does not hide the first monster', () => {
     assert.ok(seen / steps > 0.7, `only ${(seen / steps).toFixed(2)} visible on average`);
     assert.ok(visible(walkers, monster, until) > 0.95, `hidden at the moment that matters`);
   });
+});
+
+/** Walks a disguised monster up the hallway and calls back at every frame. */
+function approach(flaw: Flaw, look: number, each: (ahead: number, inner: Object3D) => void) {
+  const walker: Walker = { id: 0, kind: 'monster', arriveAt: 5, speed: 2, lane: 0.7, look, lurker: false };
+  const figure = createFigure(walker, { costume: 'bellhop', species: null, flaw }, false);
+  for (let time = 0; time < 5; time += 1 / 60) {
+    const ahead = 10 - time * 2 + T.lineDistance;
+    figure.pose({ stride: -ahead, moving: 1, time });
+    each(ahead, figure.root.children[0]!);
+  }
+}
+
+Deno.test('floating monsters skip about, but never near the line', () => {
+  let skipped = 0;
+  for (let look = 0; look < 1; look += 0.05) {
+    approach('head', look, (ahead, { position }) => {
+      assert.ok(position.y > 0.2);
+      const jump = Math.hypot(position.x, position.z);
+      if (jump > 0.05) skipped++;
+      if (ahead < T.lineDistance + 0.8) assert.equal(jump, 0);
+      // Never so far forward that it seems to be over the line already.
+      assert.ok(ahead - position.z > T.lineDistance);
+    });
+  }
+  assert.ok(skipped > 500);
+  approach('eyes', 0.5, (_, { position }) => assert.equal(Math.hypot(position.x, position.z), 0));
+});
+
+Deno.test('a lolling neck starts straight, goes over once, and stays there', () => {
+  for (const look of [0.2, 0.8]) {
+    let last = 0;
+    approach('neck', look, (ahead, inner) => {
+      let head = 0;
+      inner.traverse((o) => (head = Math.max(head, Math.abs(o.rotation.z) > 1.6 && o.type === 'Group' ? Math.abs(o.rotation.z) : 0)));
+      if (ahead > 10) assert.equal(head, 0);
+      assert.ok(head >= last - 1e-9);
+      last = head;
+    });
+    assert.ok(last > Math.PI / 2);
+  }
 });

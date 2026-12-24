@@ -161,17 +161,19 @@ function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, 
     skull,
     open(amount) {
       // Past about 1.2, the corners go too.
-      const torn = Math.min(1, Math.max(0, (amount - 1.2) / 1.6));
+      const torn = Math.min(1 + 0.6 * smoothstep(amount, 3, 5), Math.max(0, (amount - 1.2) / 1.6));
       face.morphTargetInfluences![0] = amount;
       face.morphTargetInfluences![1] = torn;
       const shown = amount > 0.06;
       throat.visible = rows[0]!.visible = rows[1]!.visible = shown;
       const drop = 0.034 * amount + 0.012 * torn;
-      throat.position.set(0, MOUTH.y - drop / 2, 0.066 - 0.002 * amount);
+      throat.position.set(0, MOUTH.y - drop / 2, 0.066 + 0.0048 * amount);
+      // Leans out at the bottom to follow the chin, clear of the chest.
+      throat.rotation.x = -Math.atan2(0.0095 * amount, drop + 0.001);
       throat.scale.set(0.0225 + 0.021 * torn, 0.004 + drop * 0.56, 1);
       rows[0]!.position.y = MOUTH.y + 0.002;
       rows[1]!.position.y = MOUTH.y - 0.003 - drop * 0.92;
-      rows[1]!.position.z = -0.004 * amount;
+      rows[1]!.position.z = 0.0088 * amount;
       for (const row of rows) row.scale.set(1 + 0.95 * torn, 1 + 0.5 * torn, 1);
     },
   };
@@ -239,9 +241,11 @@ interface Clothes {
   fingers?: number;
   /** How thick the clothes are. */
   bulk?: number;
+  /** Tucked in at the waist, to go under a coat or skirt. */
+  tucked?: boolean;
 }
 
-function buildBody({ flesh, top, sleeves, legs: trousers, shoes, stretch = 0, fingers = 1, bulk = 1 }: Clothes): Body {
+function buildBody({ flesh, top, sleeves, legs: trousers, shoes, stretch = 0, fingers = 1, bulk = 1, tucked = false }: Clothes): Body {
   const root = new THREE.Group();
   const legs = [-1, 1].map((s) => group(root, [s * 0.092, HIP, 0]));
   const torso = group(root, [0, HIP, 0]);
@@ -262,8 +266,9 @@ function buildBody({ flesh, top, sleeves, legs: trousers, shoes, stretch = 0, fi
     return knee;
   });
 
-  put(torso, form(`torso:${bulk}`, [
-    [-0.14, 0.2 * bulk, 0.168 * bulk], [-0.05, 0.19 * bulk, 0.148 * bulk], [0.02, 0.172 * bulk, 0.118 * bulk], [0.14, 0.152 * bulk, 0.105 * bulk], [0.29, 0.174 * bulk, 0.118 * bulk, 0.006],
+  put(torso, form(`torso:${bulk}:${tucked}`, [
+    ...(tucked ? [[-0.14, 0.12, 0.08], [-0.05, 0.15, 0.1]] as const : [[-0.14, 0.2 * bulk, 0.168 * bulk], [-0.05, 0.19 * bulk, 0.148 * bulk]] as const),
+    [0.02, 0.172 * bulk, 0.118 * bulk], [0.14, 0.152 * bulk, 0.105 * bulk], [0.29, 0.174 * bulk, 0.118 * bulk, 0.006],
     [0.4, 0.19 * bulk, 0.11 * bulk], [0.465, 0.186, 0.088, -0.006], [0.505, 0.135, 0.074, -0.008], [0.54, 0.078, 0.066, -0.004], [0.56, 0.063, 0.062, 0],
   ], { folds: 0.0028, around: 48, along: 40 }), top);
   // The neck is in two parts with a joint between, so a head can go further over than it should.
@@ -409,7 +414,7 @@ function dress(costume: Costume, look: number, stretch: number, eyes: 'living' |
     }
     case 'socialite': {
       const silk = cloth(0x2c1226);
-      const b = assemble({ top: silk, sleeves: cloth(0x5d5146), legs: cloth(0x17131a), shoes: leather }, 'gaunt', { step: 0.35 });
+      const b = assemble({ tucked: true, top: silk, sleeves: cloth(0x5d5146), legs: cloth(0x17131a), shoes: leather }, 'gaunt', { step: 0.35 });
       const coat = form('furcoat', [[-0.52, 0.24, 0.2], [-0.3, 0.215, 0.18], [0, 0.19, 0.15], [0.16, 0.18, 0.135], [0.32, 0.196, 0.14], [0.42, 0.21, 0.13], [0.485, 0.175, 0.115], [0.525, 0.125, 0.1], [0.545, 0.095, 0.082]], { folds: 0.006, around: 44, along: 34 });
       b.bones.torso.add(fur(coat, 'coat', 0x9a8a76));
       for (const [i, arm] of b.bones.arms.entries()) {
@@ -488,6 +493,7 @@ function dress(costume: Costume, look: number, stretch: number, eyes: 'living' |
     }
     case 'granny': {
       const b = assemble({
+        tucked: true,
         top: cloth(0xffffff, garment('granny', '#4b3f55', (g) => {
           shape(g, '#a39a90', [[44, 0], [56, 0], [54, 100], [46, 100]]);
           g.strokeStyle = 'rgba(0,0,0,0.45)';
@@ -525,7 +531,7 @@ export function buildLifelike({ look }: Walker, { costume, species, flaw }: Role
 function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
   const { face3d, ...build } = dress(costume, look, flaw === 'arms' ? 0.36 : 0, flaw === 'eyes' ? 'hollow' : 'living', flaw !== null);
   const scale = build.scale ?? 1;
-  build.face = { height: (flaw === 'jaw' ? 1.48 : 1.53) * scale, depth: 0.19 * scale };
+  build.face = { height: (flaw === 'jaw' ? 1.36 : 1.53) * scale, depth: 0.19 * scale };
   if (!flaw) return build;
   build.jaw = 2.3;
   build.lurch = 0.04;
@@ -538,7 +544,7 @@ function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
   }
   if (flaw === 'jaw') {
     build.unhinged = true;
-    build.jaw = 4.2;
+    build.jaw = 9.5;
   }
   if (flaw === 'grin') grin(face3d.skull);
   if (flaw === 'eyes') weep(face3d.skull);
