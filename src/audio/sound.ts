@@ -1,11 +1,12 @@
 import type { Walker } from '../game/floor.ts';
 import type { Phase, Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
+import { TAKEN_AT, TONES, type Tone, type ToneName } from '../tones.ts';
 import { footfalls, threat, walkingDistance } from './cues.ts';
 import { CHORDS, frequency, MELODY, STEPS_PER_BAR } from './tune.ts';
 import { hush, speak } from './voice.ts';
 
-interface Tone {
+interface Note {
   freq: number;
   length: number;
   gain: number;
@@ -38,6 +39,7 @@ const LOOKAHEAD = 0.2;
 export class Sound {
   private mix: Mix | null = null;
   private muted: boolean;
+  private tone: Tone = TONES.spooky;
 
   constructor(muted: boolean) {
     this.muted = muted;
@@ -45,8 +47,14 @@ export class Sound {
 
   /** Browsers only allow sound to start from a click, tap, or key press. */
   unlock(): void {
-    this.mix ??= new Mix(this.muted);
+    this.mix ??= new Mix(this.muted, this.tone);
     void this.mix.ctx.resume();
+  }
+
+  /** Call between runs. */
+  setTone(tone: ToneName): void {
+    this.tone = TONES[tone];
+    this.mix?.setTone(this.tone);
   }
 
   setMuted(muted: boolean): void {
@@ -68,7 +76,7 @@ export class Sound {
   /** One of them gets words. The rest just wail, or nobody could make anything out. */
   plead(lines: string[]): void {
     if (!this.mix || lines.length === 0) return;
-    if (!this.muted) speak(lines[0]!);
+    if (!this.muted) speak(lines[0]!, this.tone.grim);
     lines.forEach((_, i) => this.mix!.wail(i * 0.3));
   }
 
@@ -100,9 +108,16 @@ class Mix {
   private growled = new Set<Walker>();
   private nextCreak = 0;
   private step = 0;
+  private mood: Tone;
+  private nextBeatAt = 0;
+  private nextBreathAt = 0;
+  private taken = false;
+  /** Air moving through the hallway, in tones that have no music to fill the quiet. */
+  private readonly wind = this.ctx.createGain();
   private nextStepAt = 0;
 
-  constructor(muted: boolean) {
+  constructor(muted: boolean, tone: Tone) {
+    this.mood = tone;
     const { ctx } = this;
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const samples = this.noise.getChannelData(0);
@@ -147,10 +162,35 @@ class Mix {
     this.dread.gain.value = 0;
     this.dread.connect(limiter);
     for (const midi of [38, 39, 45]) this.drone(frequency(midi), 'sawtooth', 260, this.dread);
+    this.wind.gain.value = 0;
+    this.wind.connect(this.hall);
+    const air = ctx.createBufferSource();
+    air.buffer = this.noise;
+    air.loop = true;
+    const howl = ctx.createBiquadFilter();
+    howl.type = 'bandpass';
+    howl.frequency.value = 340;
+    howl.Q.value = 2.5;
+    const gusts = ctx.createOscillator();
+    gusts.frequency.value = 0.11;
+    const swell = ctx.createGain();
+    swell.gain.value = 160;
+    gusts.connect(swell).connect(howl.frequency);
+    air.connect(howl).connect(this.wind);
+    air.start();
+    gusts.start();
     this.motor.gain.value = 0;
     this.motor.connect(limiter);
     this.drone(52, 'triangle', 200, this.motor);
     this.drone(78.5, 'sine', 200, this.motor);
+  }
+
+  setTone(tone: Tone): void {
+    if (tone === this.mood) return;
+    this.mood = tone;
+    this.run = null;
+    // No run means no updates, so fade out whatever was playing.
+    for (const level of [this.music, this.dread, this.motor, this.wind]) this.ease(level.gain, 0, 0.2);
   }
 
   setMuted(muted: boolean): void {
@@ -172,14 +212,25 @@ class Mix {
     const near = threat(run);
     const caught = run.ending === 'caught';
     const listening = run.phase === 'open' || run.phase === 'closing';
+    const dreadful = this.mood.music === 'dread';
     this.ease(this.music.gain, caught ? 0 : listening ? 0.55 : 0.8, caught ? 0.02 : 0.3);
     this.ease(this.warp.offset, -40 * run.floor.darkness - 220 * near ** 2, 0.15);
     this.ease(this.wobble.gain, 4 + 14 * run.floor.darkness + 45 * near, 0.15);
-    this.ease(this.dread.gain, caught ? 0 : 0.11 * near ** 1.5, 0.1);
+    // With no tune to sour, the drone is always there, and it swells.
+    const drone = dreadful ? 0.035 + 0.13 * near ** 2 : 0.11 * near ** 1.5;
+    this.ease(this.dread.gain, caught ? 0 : drone, caught ? 0.01 : 0.1);
+    this.ease(this.wind.gain, dreadful && !caught ? 0.5 : 0, caught ? 0.01 : 0.4);
     this.ease(this.motor.gain, run.phase === 'riding' ? 0.05 : 0, 0.2);
     this.ease(this.muffle.frequency, 450 * 25 ** run.doorOpen, 0.03);
 
-    if (!caught) this.playMusic(run.floor.darkness);
+    if (!caught) {
+      this.playMusic(run.floor.darkness);
+      if (dreadful) this.playNerves(near, run.phase);
+    }
+    if (this.mood.taken && !this.taken && run.phase === 'closed' && run.leftBehind > 0 && run.phaseTime > TAKEN_AT) {
+      this.taken = true;
+      this.take();
+    }
     this.playWalkers(run);
     if (run.phase === 'riding' && this.ctx.currentTime > this.nextCreak) {
       this.creak();
@@ -190,6 +241,7 @@ class Mix {
   private onPhase(run: Run): void {
     switch (run.phase) {
       case 'riding':
+        this.taken = false;
         this.steps.clear();
         this.growled.clear();
         break;
@@ -212,7 +264,8 @@ class Mix {
         }
         break;
       case 'caught':
-        this.sting();
+        hush();
+        this.sting(this.mood.scare.blackout);
         break;
       case 'over':
         if (run.ending === 'fired') {
@@ -229,6 +282,8 @@ class Mix {
               out: this.music,
             });
           });
+        } else if (run.ending === 'finished' && this.mood.grim) {
+          this.bell(frequency(57), 0.2, 0.25);
         } else if (run.ending === 'finished') {
           [69, 73, 76, 81].forEach((midi, i) => this.bell(frequency(midi), i * 0.13));
         }
@@ -240,9 +295,11 @@ class Mix {
     const now = this.ctx.currentTime;
     // After a pause, pick up from here instead of rushing to catch up.
     if (this.nextStepAt < now) this.nextStepAt = now + 0.05;
-    const length = 30 / (72 - 20 * darkness);
+    const dreadful = this.mood.music === 'dread';
+    const length = dreadful ? 1.05 : 30 / (72 - 20 * darkness);
     while (this.nextStepAt < now + LOOKAHEAD) {
-      this.musicStep(this.step, this.nextStepAt - now, length);
+      if (dreadful) this.dreadStep(this.step, this.nextStepAt - now);
+      else this.musicStep(this.step, this.nextStepAt - now, length);
       this.step = (this.step + 1) % MELODY.length;
       this.nextStepAt += length;
     }
@@ -269,6 +326,51 @@ class Mix {
     }
     // A brushed cymbal, barely there.
     if (beat === 2 || beat === 6) this.hiss({ length: 0.3, gain: 0.05, freq: 1500, at, out, attack: 0.06 });
+  }
+
+  /** The same tune, as if from a music box several floors away with half its teeth gone. */
+  private dreadStep(step: number, at: number): void {
+    const note = MELODY[step]!;
+    if (note && step % 3 !== 1) {
+      const freq = frequency(note + 12);
+      this.tone({ freq, length: 3, gain: 0.07, at, out: this.hall, warped: true });
+      this.tone({ freq: freq * 2.01, length: 1, gain: 0.02, at, out: this.hall, warped: true });
+    }
+    if (step % 16 === 5) {
+      // Something large, settling.
+      this.tone({ freq: 46, to: 33, length: 4, gain: 0.35, at, attack: 1.2 });
+    }
+  }
+
+  /** Your own heart, and someone else's breath. */
+  private playNerves(near: number, phase: Phase): void {
+    const now = this.ctx.currentTime;
+    if (near > 0.05 && now > this.nextBeatAt) {
+      const gain = 0.25 + 0.5 * near;
+      this.tone({ freq: 62, to: 38, length: 0.16, gain, attack: 0.012 });
+      this.tone({ freq: 54, to: 34, length: 0.18, gain: gain * 0.7, at: 0.2, attack: 0.012 });
+      this.nextBeatAt = now + 0.95 - 0.45 * near;
+    }
+    if (now > this.nextBreathAt) {
+      // In the car with you, now and then, when the doors are shut.
+      if (phase === 'riding' && Math.random() < 0.35) this.breathe(0.3, this.car);
+      else if (near > 0.35) this.breathe(0.7 * near, this.hall);
+      this.nextBreathAt = now + 1.7;
+    }
+  }
+
+  private breathe(gain: number, out: AudioNode): void {
+    this.hiss({ length: 0.75, gain: gain * 0.7, freq: 700, to: 1500, q: 3, attack: 0.45, out });
+    this.hiss({ length: 0.9, gain, freq: 1100, to: 420, q: 3, at: 0.8, attack: 0.15, out });
+  }
+
+  /** The people you left, dragged away from the glass. */
+  private take(): void {
+    hush();
+    this.tone({ freq: 90, to: 32, length: 0.4, gain: 0.9, out: this.hall });
+    this.tone({ freq: 720, to: 260, length: 0.5, gain: 0.3, type: 'sawtooth', attack: 0.02, out: this.hall });
+    this.hiss({ length: 0.7, gain: 0.9, freq: 900, to: 200, attack: 0.02, out: this.hall });
+    this.growl(0.7, this.hall);
   }
 
   private playWalkers(run: Run): void {
@@ -368,15 +470,21 @@ class Mix {
     }
   }
 
-  private sting(): void {
+  private sting(at: number): void {
     for (const midi of [44, 50, 56, 57, 63, 68, 69]) {
       const freq = frequency(midi);
-      this.tone({ freq, to: freq * 1.12, length: 1.5, gain: 0.11, type: 'sawtooth', attack: 0.015 });
+      this.tone({ freq, to: freq * 1.12, length: 1.5, gain: 0.11, type: 'sawtooth', attack: 0.015, at });
     }
-    this.tone({ freq: 110, to: 28, length: 0.9, gain: 0.55, attack: 0.01 });
-    this.tone({ freq: 700, to: 1900, length: 0.8, gain: 0.14, type: 'sawtooth', attack: 0.05 });
-    this.hiss({ length: 0.9, gain: 0.4, freq: 2600, to: 500, q: 0.7, attack: 0.01 });
+    this.tone({ freq: 110, to: 28, length: 0.9, gain: 0.55, attack: 0.01, at });
+    this.tone({ freq: 700, to: 1900, length: 0.8, gain: 0.14, type: 'sawtooth', attack: 0.05, at });
+    this.hiss({ length: 0.9, gain: 0.4, freq: 2600, to: 500, q: 0.7, attack: 0.01, at });
     this.growl(0.4, this.car);
+    if (this.mood.grim) {
+      // A scream with nothing human left in it.
+      for (const freq of [880, 933, 1245]) {
+        this.tone({ freq, to: freq * 0.55, length: 1.1, gain: 0.13, type: 'sawtooth', attack: 0.01, at });
+      }
+    }
   }
 
   private bell(freq: number, at: number, gain = 0.2): void {
@@ -400,7 +508,7 @@ class Mix {
     this.tone({ freq, to: freq * (1.3 + Math.random()), length: 0.5 + Math.random() * 0.5, gain: 0.35, type: 'sawtooth', attack: 0.15, out: body });
   }
 
-  private tone({ freq, length, gain, type = 'sine', at = 0, attack = 0.004, to, out = this.car, warped }: Tone): void {
+  private tone({ freq, length, gain, type = 'sine', at = 0, attack = 0.004, to, out = this.car, warped }: Note): void {
     const start = this.ctx.currentTime + at;
     const osc = this.ctx.createOscillator();
     osc.type = type;

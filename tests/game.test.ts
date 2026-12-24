@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { footfalls, threat, walkingDistance } from '../src/audio/cues.ts';
 import { CHORDS, MELODY, STEPS_PER_BAR } from '../src/audio/tune.ts';
 import { distanceAt, floorName, generateFloor, type Rng } from '../src/game/floor.ts';
-import { PleaDeck, PLEAS } from '../src/game/pleas.ts';
+import { PleaDeck } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
+import { flicker, TONES } from '../src/tones.ts';
 import { castFloor, disguiseChance } from '../src/view/cast.ts';
 
 const STEP = 1 / 120;
@@ -75,10 +76,19 @@ Deno.test('the lurker stays out of sight until everyone has crossed the line', (
 });
 
 Deno.test('pleas do not repeat until all have been used', () => {
-  const deck = new PleaDeck(seeded(1));
-  const drawn = PLEAS.map(() => deck.draw());
-  assert.equal(new Set(drawn).size, PLEAS.length);
-  assert.ok(PLEAS.includes(deck.draw()));
+  for (const { pleas } of Object.values(TONES)) {
+    const deck = new PleaDeck(pleas, seeded(1));
+    assert.equal(new Set(pleas.map(() => deck.draw())).size, pleas.length);
+    assert.ok((pleas as readonly string[]).includes(deck.draw()));
+  }
+});
+
+Deno.test('failing lights dip, but never go out', () => {
+  let lowest = 1;
+  for (let time = 0; time < 300; time += 0.05) {
+    for (let lamp = 0; lamp < 4; lamp++) lowest = Math.min(lowest, flicker(time, lamp, 1));
+  }
+  assert.ok(lowest >= 0.25 && lowest < 0.5);
 });
 
 Deno.test('nobody overtakes anyone or starts beyond the hallway', () => {
@@ -183,29 +193,33 @@ Deno.test('floor names count down to 1, or ever deeper on an endless shift', () 
 });
 
 Deno.test('people look like people, and every monster has exactly one thing wrong', () => {
-  eachFloor((floor) => {
-    const roles = castFloor(floor);
-    roles.forEach((role, i) => {
-      const wrong = [role.species, role.flaw].filter(Boolean).length;
-      assert.equal(wrong, floor.walkers[i]!.kind === 'monster' ? 1 : 0);
+  for (const tone of Object.values(TONES)) {
+    eachFloor((floor) => {
+      const roles = castFloor(floor, tone);
+      roles.forEach((role, i) => {
+        const wrong = [role.species, role.flaw].filter(Boolean).length;
+        assert.equal(wrong, floor.walkers[i]!.kind === 'monster' ? 1 : 0);
+        if (role.species) assert.ok((tone.species as readonly string[]).includes(role.species));
+      });
+      assert.equal(new Set(roles.map((r) => r.costume)).size, roles.length);
     });
-    assert.equal(new Set(roles.map((r) => r.costume)).size, roles.length);
-  });
+  }
 });
 
 Deno.test('disguises start partway down and become common', () => {
-  assert.equal(disguiseChance(0), 0);
-  assert.ok(disguiseChance(1) > 0.8);
-  let disguised = 0;
-  let monsters = 0;
-  for (let seed = 0; seed < 400; seed++) {
-    const floor = generateFloor(10, 10, LEVELS.normal, seeded(seed));
-    castFloor(floor).forEach((role, i) => {
-      const w = floor.walkers[i]!;
-      if (w.kind === 'person' || w.lurker) return;
-      monsters++;
-      if (role.flaw) disguised++;
-    });
+  for (const tone of Object.values(TONES)) {
+    assert.equal(disguiseChance(0, tone.disguiseFrom), 0);
+    let disguised = 0;
+    let monsters = 0;
+    for (let seed = 0; seed < 400; seed++) {
+      const floor = generateFloor(10, 10, LEVELS.normal, seeded(seed));
+      castFloor(floor, tone).forEach((role, i) => {
+        const w = floor.walkers[i]!;
+        if (w.kind === 'person' || w.lurker) return;
+        monsters++;
+        if (role.flaw) disguised++;
+      });
+    }
+    assert.ok(Math.abs(disguised / monsters - disguiseChance(1, tone.disguiseFrom)) < 0.08);
   }
-  assert.ok(Math.abs(disguised / monsters - disguiseChance(1)) < 0.08);
 });

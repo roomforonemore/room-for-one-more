@@ -1,8 +1,10 @@
 import { LEVELS, type LevelName } from './game/tuning.ts';
+import { TONES, type ToneName } from './tones.ts';
 
 export const SHIFT_LENGTHS = [5, 10, 20, Infinity];
 const DEFAULT_LENGTH = 10;
 const DEFAULT_LEVEL: LevelName = 'normal';
+const DEFAULT_TONE: ToneName = 'spooky';
 
 // Storage can be unavailable (private windows, blocked site data); the game works without it.
 function read(key: string): string | null {
@@ -47,11 +49,40 @@ export function saveMuted(muted: boolean): void {
   write('muted', String(muted));
 }
 
-/** Each combination of level and length has its own best. */
-export function loadBest(level: LevelName, length: number): number {
-  return Number(read(`best:${level}:${length}`)) || 0;
+export function loadTone(): ToneName {
+  const saved = read('tone');
+  return saved !== null && Object.hasOwn(TONES, saved) ? (saved as ToneName) : DEFAULT_TONE;
 }
 
-export function saveBest(level: LevelName, length: number, score: number): void {
-  write(`best:${level}:${length}`, String(score));
+export function saveTone(tone: ToneName): void {
+  write('tone', tone);
+}
+
+/** Less flashing and shaking. Follows the system setting until the player chooses. */
+export function loadCalm(): boolean {
+  const saved = read('calm');
+  return saved === null ? matchMedia('(prefers-reduced-motion: reduce)').matches : saved === 'true';
+}
+
+export function saveCalm(calm: boolean): void {
+  write('calm', String(calm));
+}
+
+/** What a best score is for. */
+export interface Shift {
+  tone: ToneName;
+  level: LevelName;
+  length: number;
+}
+
+// The default tone has no prefix because its scores were saved before there were tones.
+const bestKey = ({ tone, level, length }: Shift) =>
+  `best:${tone === DEFAULT_TONE ? '' : `${tone}:`}${level}:${length}`;
+
+export function loadBest(shift: Shift): number {
+  return Number(read(bestKey(shift))) || 0;
+}
+
+export function saveBest(shift: Shift, score: number): void {
+  write(bestKey(shift), String(score));
 }

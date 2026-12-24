@@ -5,14 +5,20 @@ import { PleaDeck } from './game/pleas.ts';
 import { LEVELS, TUNING as T, type LevelName } from './game/tuning.ts';
 import {
   loadBest,
+  loadCalm,
   loadLevel,
   loadMuted,
   loadShiftLength,
+  loadTone,
   saveBest,
+  saveCalm,
   saveLevel,
   saveMuted,
   saveShiftLength,
+  saveTone,
+  type Shift,
 } from './settings.ts';
+import { TONES, type ToneName } from './tones.ts';
 import { Stage } from './view/stage.ts';
 
 const STEP = 1 / 120;
@@ -33,22 +39,25 @@ const closeButton = byId<HTMLButtonElement>('close');
 const menu = byId<HTMLFormElement>('menu');
 const heading = byId('heading');
 const summary = byId('summary');
+const toneNote = byId('tone-note');
 const levelNote = byId('level-note');
 const best = byId('best');
 const muteButton = byId<HTMLButtonElement>('mute');
 const startButton = byId<HTMLButtonElement>('start');
 
-const stage = new Stage(canvas);
 const LEVEL_NOTES: Record<LevelName, string> = {
   easy: 'Anyone past the glowing line gets in. Monsters hang back.',
   normal: 'Anyone past the glowing line gets in. Monsters follow close behind.',
   hard: 'Monsters follow close behind, and the line is hidden. Trust your gut.',
 };
-const pleaDeck = new PleaDeck();
 let run: Run | null = null;
 let shiftLength = loadShiftLength();
 let level = loadLevel();
 let muted = loadMuted();
+let tone = loadTone();
+let calm = loadCalm();
+let pleaDeck = new PleaDeck(TONES[tone].pleas);
+const stage = new Stage(canvas, tone);
 const sound = new Sound(muted);
 
 function setText(el: HTMLElement, text: string): void {
@@ -59,10 +68,14 @@ function outOf(score: number, length: number): string {
   return length === Infinity ? `${score}` : `${score} of ${length}`;
 }
 
+const shift = (): Shift => ({ tone, level, length: shiftLength });
+
 /** What the current menu selection means, and the best score for it. */
 function showChoice(): void {
+  document.body.dataset.tone = tone;
+  toneNote.textContent = TONES[tone].note;
   levelNote.textContent = LEVEL_NOTES[level];
-  const score = loadBest(level, shiftLength);
+  const score = loadBest(shift());
   best.textContent = score > 0 ? `Best: ${outOf(score, shiftLength)} clean floors` : '';
 }
 
@@ -78,15 +91,11 @@ function start(): void {
 
 function finish(ended: Run): void {
   const { score, ending, floor } = ended;
-  const record = score > loadBest(level, shiftLength);
-  if (record) saveBest(level, shiftLength, score);
+  const record = score > loadBest(shift());
+  if (record) saveBest(shift(), score);
 
   const perfect = ending === 'finished' && score === shiftLength;
-  heading.textContent = {
-    caught: 'Something got in',
-    fired: 'You’re fired',
-    finished: perfect ? 'Perfect shift' : 'Shift complete',
-  }[ending!];
+  heading.textContent = TONES[tone].words[perfect ? 'perfect' : ending!];
   const result = `${outOf(score, shiftLength)} clean floors.`;
   summary.textContent = [
     ending === 'finished' ? result : `You made it down to ${floorName(floor.number, shiftLength).toLowerCase()}. ${result}`,
@@ -182,12 +191,32 @@ menu.addEventListener('change', () => {
   const choices = new FormData(menu);
   shiftLength = Number(choices.get('length'));
   level = choices.get('level') as LevelName;
+  calm = choices.has('calm');
+  const picked = choices.get('tone') as ToneName;
+  if (picked !== tone) {
+    tone = picked;
+    pleaDeck = new PleaDeck(TONES[tone].pleas);
+    applyTone();
+  }
+  stage.calm = calm;
   saveShiftLength(shiftLength);
   saveLevel(level);
+  saveTone(tone);
+  saveCalm(calm);
   showChoice();
 });
 
-for (const value of [shiftLength, level]) {
+function applyTone(): void {
+  // The last run's floor is still on show behind the menu, cast for the old tone.
+  run = null;
+  stage.setTone(tone);
+  sound.setTone(tone);
+}
+
+menu.querySelector<HTMLInputElement>('input[name="calm"]')!.checked = calm;
+stage.calm = calm;
+sound.setTone(tone);
+for (const value of [shiftLength, level, tone]) {
   menu.querySelector<HTMLInputElement>(`input[value="${value}"]`)!.checked = true;
 }
 showChoice();

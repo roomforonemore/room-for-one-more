@@ -23,6 +23,12 @@
     <form id="menu">
       <h1 id="heading">Room for One More</h1>
       <p id="summary">Let the people in. Shut the door before anything else gets on.</p>
+      <fieldset aria-describedby="tone-note">
+        <legend>Mood</legend>
+        <label><input type="radio" name="tone" value="spooky" /><span>Spooky-funny</span></label>
+        <label><input type="radio" name="tone" value="scary" /><span>Truly scary</span></label>
+      </fieldset>
+      <p id="tone-note" class="note"></p>
       <fieldset>
         <legend>Floors in your shift</legend>
         <label><input type="radio" name="length" value="5" /><span>5</span></label>
@@ -36,9 +42,10 @@
         <label><input type="radio" name="level" value="normal" /><span>Normal</span></label>
         <label><input type="radio" name="level" value="hard" /><span>Hard</span></label>
       </fieldset>
-      <p id="level-note"></p>
+      <p id="level-note" class="note"></p>
       <p id="best"></p>
       <button id="start" type="submit">Start shift</button>
+      <label class="check"><input type="checkbox" name="calm" /> Reduce flashing and shaking</label>
       <p class="hint">Click, tap, or press space to close the doors.</p>
     </form>
     <button id="mute" type="button" aria-label="Mute sound" title="Mute (M)"></button>
