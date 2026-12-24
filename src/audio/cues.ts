@@ -1,6 +1,7 @@
 import { distanceAt, type Walker } from '../game/floor.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
+import { toDoorway } from '../view/boarding.ts';
 
 /** Monsters closer to the line than this sour the music. Meters. */
 const THREAT_RANGE = 7;
@@ -23,7 +24,7 @@ export function walkingDistance(run: Run, w: Walker): number | null {
   if (toLine > 0) return toLine + T.lineDistance;
   const since = run.clock - w.arriveAt;
   if (!run.isAboard(w) || since >= T.boardTime) return null;
-  return T.lineDistance * (1 - since / T.boardTime);
+  return toDoorway(w, since);
 }
 
 /** Changes by one each time a foot lands. */

@@ -6,18 +6,13 @@ import { TUNING as T } from '../game/tuning.ts';
 import { flicker, TAKEN_AT, TONES, type Tone, type ToneName } from '../tones.ts';
 import { castFloor, COSTUMES, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
-import { DOOR, Hotel, SHAFT } from './hotel.ts';
+import { boarding, DOOR } from './boarding.ts';
+import { Hotel, SHAFT } from './hotel.ts';
 
 /** The operator stands close to the doors, backing up only when the screen is too narrow to show them. */
 const EYE = { height: 1.5, near: 1.7, far: 2.7 };
 const FOV = 65;
 const MAX_FOV = 78;
-/** Where riders stand: along the sides, so the doorway stays in view. */
-const SPOTS = [{ x: 1.08, z: 0.3 }, { x: 1.22, z: 0.8 }];
-/** Half the width of a person, plus a little. */
-const ELBOW_ROOM = 0.28;
-/** From the doorway to their spot. */
-const SETTLE_TIME = 0.6;
 /** How sharply people are dragged off, in tones where that happens. */
 const TAKEN_PULL = 26;
 /** How close to the closing doors people and monsters get when shut out. */
@@ -188,23 +183,10 @@ export class Stage {
     }
 
     if (run.isAboard(w)) {
-      const spot = SPOTS[Math.floor(w.id / 2) % SPOTS.length]!;
-      // Stay in lane through the doorway, squeezing toward the middle only if the doors are closing.
-      const passing = Math.min(run.clock, w.arriveAt + T.boardTime);
-      const open = 1 - clamp((passing - run.cutoff) / T.closeTime, 0, 1);
-      const room = Math.max(0, (open * DOOR.width) / 2 - ELBOW_ROOM);
-      const x = clamp(w.lane, -room, room);
-      const since = run.clock - w.arriveAt;
-      if (since < T.boardTime) {
-        root.position.set(x, 0, -T.lineDistance * (1 - since / T.boardTime));
-        figure.pose({ stride: root.position.z, moving: 1, time });
-        return;
-      }
-      // Through the doors: move to the side and turn to face front.
-      const t = clamp((since - T.boardTime) / SETTLE_TIME, 0, 1);
-      root.position.set(lerp(x, Math.sign(w.lane) * spot.x, smoothstep(t, 0, 1)), 0, spot.z * Math.min(1, t * 1.4));
-      root.rotation.y = Math.PI * smoothstep(t, 0.3, 1);
-      figure.pose({ stride: t, moving: 1 - smoothstep(t, 0.7, 1), time });
+      const { x, z, stride, turn, moving } = boarding(w, run.clock, run.cutoff);
+      root.position.set(x, 0, z);
+      root.rotation.y = turn;
+      figure.pose({ stride, moving, time });
       return;
     }
 

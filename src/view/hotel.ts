@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TUNING as T } from '../game/tuning.ts';
 import type { Look } from '../tones.ts';
+import { DOOR } from './boarding.ts';
 import { carpet, checkers, dialAngle, dialFace, wallpaper } from './patterns.ts';
 
-// The doorway is at z = 0, the car toward +z, the hallway toward -z. Meters.
+// See boarding.ts for which way is which. Meters.
 const CAR = { width: 3, height: 2.6, depth: 3 };
-export const DOOR = { width: 1.6, height: 2.25, z: -0.06 };
 /** One window in each door panel, spanning these heights. */
 const PANE = { width: 0.5, bottom: 0.95, top: 2 };
 /** The stretch of wall that slides past the glass between floors. */

@@ -9,6 +9,7 @@ import { PleaDeck } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
 import { flicker, TONES } from '../src/tones.ts';
+import { boarding } from '../src/view/boarding.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
 import { createFigure } from '../src/view/figure.ts';
 
@@ -303,5 +304,31 @@ Deno.test('a lolling neck starts straight, goes over once, and stays there', () 
       last = head;
     });
     assert.ok(last > Math.PI / 2);
+  }
+});
+
+Deno.test('people walk from the hallway to their spot without jumping, whenever the button is pressed', () => {
+  const FRAME = 1 / 240;
+  for (const speed of [1.3, 2.5]) {
+    for (const lane of [0.72, -0.72, 0.36, -0.36]) {
+      // Pressed just as they cross, partway in, or not until they're settled.
+      for (const cutoff of [5, 5.2, 5.5, 9]) {
+        const w: Walker = { id: 1, kind: 'person', arriveAt: 5, speed, lane, look: 0, lurker: false };
+        let last = { x: lane, z: -T.lineDistance - speed * FRAME };
+        let pace = speed;
+        for (let clock = 5; clock < 7; clock += FRAME) {
+          const now = boarding(w, clock, clock < cutoff ? Infinity : cutoff);
+          assert.ok(Math.abs(now.x - last.x) / FRAME < 3, `sideways at ${clock.toFixed(2)}: ${(now.x - last.x) / FRAME}`);
+          const forward = (now.z - last.z) / FRAME;
+          // No sudden stops, starts, or steps backward.
+          assert.ok(Math.abs(forward - pace) < 0.12, `lurches at ${clock.toFixed(2)}: ${pace} to ${forward}`);
+          assert.ok(forward > -0.35);
+          pace = forward;
+          last = now;
+        }
+        assert.equal(Math.sign(last.x), Math.sign(lane));
+        assert.ok(Math.abs(last.x) > 1);
+      }
+    }
   }
 });
