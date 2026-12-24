@@ -35,8 +35,8 @@ export interface Tone {
   species: readonly Species[];
   /** How far into a shift monsters start dressing as guests, 0–1. */
   disguiseFrom: number;
-  /** Muted colors, small dull eyes, and no cartoon touches. */
-  grim: boolean;
+  /** Human proportions, sculpted faces, and real shadows, in place of the cartoon style. */
+  lifelike: boolean;
   scare: {
     /** Seconds of darkness and silence before the lunge. */
     blackout: number;
@@ -86,7 +86,7 @@ export const TONES = {
     },
     species: ['lanky', 'zombie', 'chomper'],
     disguiseFrom: 0.3,
-    grim: false,
+    lifelike: false,
     scare: { blackout: 0, gap: 0.5, shake: 0.03 },
     taken: false,
     music: 'lounge',
@@ -127,19 +127,19 @@ export const TONES = {
       fog: 0x030404,
       fogDensity: [0.035, 0.065],
       lampColor: 0xd9dcae,
-      lamps: [20, 10],
+      lamps: [13, 7],
       flicker: 1,
       carLightColor: 0xcfd2b0,
-      carLight: 4.5,
+      carLight: 3.8,
       ambientSky: 0x5a6670,
       ambientGround: 0x1c1a16,
-      ambient: 1.5,
+      ambient: 1.1,
       exposure: 1.25,
     },
     species: ['faceless', 'crawler', 'widow'],
     disguiseFrom: 0.15,
-    grim: true,
-    scare: { blackout: 0.28, gap: 0.44, shake: 0.06 },
+    lifelike: true,
+    scare: { blackout: 0.28, gap: 0.3, shake: 0.06 },
     taken: true,
     music: 'dread',
     note: 'Genuinely frightening, with loud, sudden jump scares. Best in the dark, with headphones.',

@@ -22,12 +22,6 @@ export function paint(color: THREE.ColorRepresentation): THREE.MeshStandardMater
   return new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true });
 }
 
-/** The same paint after years in the dark. */
-export function faded(color: THREE.ColorRepresentation): THREE.MeshStandardMaterial {
-  const { h, s, l } = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 });
-  return paint(new THREE.Color().setHSL(h, s * 0.5, l * 0.72));
-}
-
 /** Unlit, so it still shows at the dark end of the hallway. */
 export function glow(color: THREE.ColorRepresentation): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color });

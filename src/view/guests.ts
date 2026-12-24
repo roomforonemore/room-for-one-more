@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { add, faded, glow, human, HUMAN, paint as fresh, type Bones } from './body.ts';
+import { add, glow, human, HUMAN, paint, type Bones } from './body.ts';
 import type { Costume } from './cast.ts';
 
 const R = HUMAN.headRadius;
@@ -28,12 +28,9 @@ export interface GuestOptions {
   armLength?: number;
   /** Overrides the skin color. */
   skin?: number;
-  /** Drab clothes and small, dull eyes. */
-  grim?: boolean;
 }
 
-export function dressGuest(costume: Costume, { look, armLength, skin: skinColor, grim = false }: GuestOptions): Guest {
-  const paint = grim ? faded : fresh;
+export function dressGuest(costume: Costume, { look, armLength, skin: skinColor }: GuestOptions): Guest {
   const skin = paint(skinColor ?? SKIN[Math.floor(look * 997) % SKIN.length]!);
   const hair = paint(HAIR[Math.floor(look * 613) % HAIR.length]!);
   const dark = paint(0x1c1a20);
@@ -47,14 +44,8 @@ export function dressGuest(costume: Costume, { look, armLength, skin: skinColor,
     const eyes = [-1, 1].map((s) => {
       const eye = new THREE.Group();
       eye.position.set(s * 0.068, FACE_Y + 0.035, R * 0.84);
-      if (grim) {
-        add(eye, 'ball', fresh(0x5a3f38), [0.038, 0.032, 0.015], [0, 0, 0]);
-        add(eye, 'ball', fresh(0xd8d2c4), [0.026, 0.017, 0.012], [0, 0, 0.009]);
-        add(eye, 'ball', glow(0x0c0908), [0.012, 0.014, 0.008], [0, 0, 0.018]);
-      } else {
-        add(eye, 'ball', glow(0xe9e6df), [0.036, 0.043, 0.02], [0, 0, 0]);
-        add(eye, 'ball', glow(0x15110f), [0.018, 0.022, 0.012], [0, 0, 0.016]);
-      }
+      add(eye, 'ball', glow(0xe9e6df), [0.036, 0.043, 0.02], [0, 0, 0]);
+      add(eye, 'ball', glow(0x15110f), [0.018, 0.022, 0.012], [0, 0, 0.016]);
       b.head.add(eye);
       return eye;
     });

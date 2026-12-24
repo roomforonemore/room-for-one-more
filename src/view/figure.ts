@@ -3,6 +3,7 @@ import type { Walker } from '../game/floor.ts';
 import { add, bones, disposeMaterials, glow, human, HUMAN, maw, paint, SMILE_ARC, type Bones } from './body.ts';
 import type { Role } from './cast.ts';
 import { dressGuest } from './guests.ts';
+import { buildLifelike } from './lifelike.ts';
 
 const { lerp } = THREE.MathUtils;
 const FACE_Y = HUMAN.face - HUMAN.neck;
@@ -28,7 +29,7 @@ export interface Figure {
 }
 
 /** What makes one figure move differently from another. */
-interface Build {
+export interface Build {
   bones: Bones;
   scale?: number;
   face?: { height: number; depth: number };
@@ -45,8 +46,12 @@ interface Build {
   twitch?: number;
   headTilt?: number;
   backward?: boolean;
+  /** The head swings from side to side, well past where a neck stops. */
+  loll?: boolean;
   /** No bob in the walk, as if there were no feet. */
   glide?: boolean;
+  /** Meters off the floor, feet dangling. */
+  hover?: number;
   /** Moves in jerks, like a film missing frames. */
   stutter?: boolean;
   /** How far it straightens up as it lunges, 0–1. */
@@ -54,19 +59,31 @@ interface Build {
   /** How much an arm in a set position still swings. */
   reach?: number;
   onLunge?: (lunge: number) => void;
+  /** Lifelike limbs bend; the simple ones don't. */
+  knees?: THREE.Object3D[];
+  elbows?: THREE.Object3D[];
   openMaw?: (open: number) => void;
+  /** How far the maw opens in a lunge, where 1 is as wide as a real one goes. */
+  jaw?: number;
   /** How far the maw hangs open when not lunging. */
   gape?: number;
+  /** The mouth is already open, and goes on opening the closer it gets. */
+  unhinged?: boolean;
   drift?: (time: number) => void;
 }
 
-export function createFigure(walker: Walker, role: Role, grim: boolean): Figure {
-  return animate(walker, role.species ? buildMonster(walker, role) : buildGuest(walker, role, grim));
+export function createFigure(walker: Walker, role: Role, lifelike: boolean): Figure {
+  const build = lifelike
+    ? buildLifelike(walker, role)
+    : role.species ? buildMonster(walker, role) : buildGuest(walker, role);
+  // A child's face is too small to read from down the hallway, so a false one gives itself away by floating.
+  if (role.flaw && role.costume === 'kid') build.hover = 0.32;
+  return animate(walker, build);
 }
 
 /** A guest, or a monster doing its best impression of one. */
-function buildGuest({ look }: Walker, { costume, flaw }: Role, grim: boolean): Build {
-  const guest = dressGuest(costume, { look, armLength: flaw === 'arms' ? 1.08 : undefined, grim });
+function buildGuest({ look }: Walker, { costume, flaw }: Role): Build {
+  const guest = dressGuest(costume, { look, armLength: flaw === 'arms' ? 1.08 : undefined });
   const build: Build = { ...guest };
   if (!flaw) return build;
 
@@ -82,11 +99,21 @@ function buildGuest({ look }: Walker, { costume, flaw }: Role, grim: boolean): B
     case 'head':
       build.backward = true;
       break;
+    case 'jaw':
+      build.openMaw = maw(head, 0.13, 0.17, [0, FACE_Y - 0.17, 0.2], 7);
+      build.unhinged = true;
+      build.jaw = 1.9;
+      guest.mouth.visible = false;
+      break;
+    case 'neck':
+      build.loll = true;
+      build.twitch = 0;
+      break;
     case 'grin':
       guest.mouth.visible = false;
       // Ear to ear, with far too many teeth.
-      add(head, 'smile', glow(grim ? 0x1a0608 : 0xa3122c), [0.15, 0.13, 0.1], [0, FACE_Y + 0.045, 0.15]);
-      add(head, 'smile', glow(grim ? 0xa89a78 : 0xfff6d8), [0.15, 0.13, 0.06], [0, FACE_Y + 0.045, 0.17]).scale.multiplyScalar(0.98);
+      add(head, 'smile', glow(0xa3122c), [0.15, 0.13, 0.1], [0, FACE_Y + 0.045, 0.15]);
+      add(head, 'smile', glow(0xfff6d8), [0.15, 0.13, 0.06], [0, FACE_Y + 0.045, 0.17]).scale.multiplyScalar(0.98);
       for (let i = 1; i < 12; i++) {
         const a = -Math.PI / 2 + (i / 12 - 0.5) * SMILE_ARC;
         add(head, 'box', glow(0x4a0a16), [0.005, 0.045, 0.005], [Math.cos(a) * 0.147, FACE_Y + 0.045 + Math.sin(a) * 0.127, 0.182], [0, 0, a + Math.PI / 2]);
@@ -99,7 +126,7 @@ function buildGuest({ look }: Walker, { costume, flaw }: Role, grim: boolean): B
         for (const [x, length] of [[-0.02, 0.13], [0.018, 0.19]] as const) {
           add(eye, 'box', glow(0x050308), [0.014, length, 0.012], [x, -0.04 - length / 2, 0.02]);
         }
-        if (!grim) add(eye, 'ball', glow(0xffffff), [0.01, 0.01, 0.012], [0, 0, 0.045]);
+        add(eye, 'ball', glow(0xffffff), [0.01, 0.01, 0.012], [0, 0, 0.045]);
       }
       break;
   }
@@ -191,116 +218,24 @@ function buildMonster({ look }: Walker, { species, costume }: Role): Build {
         gape: 0.6,
       };
     }
-    case 'faceless': {
-      // Too tall, too thin, and nothing where the face should be, until there's a mouth.
-      const suit = paint(0x0d0c0f);
-      const pale = paint(0xa9a196);
-      const b = human({ skin: pale, top: suit, bottom: suit, shoes: suit, armLength: 1.12 });
-      b.root.scale.set(0.78, 1.24, 0.82);
-      add(b.head, 'ball', pale, [0.145, 0.24, 0.16], [0, FACE_Y + 0.01, 0.02]);
-      const hollow = paint(0x7d756b);
-      for (const s of [-1, 1]) {
-        add(b.head, 'ball', hollow, [0.04, 0.03, 0.02], [s * 0.062, FACE_Y + 0.06, 0.148]);
-        const hand = b.arms[s < 0 ? 0 : 1]!;
-        for (let i = -1; i <= 1; i++) add(hand, 'cone', pale, [0.013, 0.26, 0.013], [i * 0.032, -1.28, 0.01], [Math.PI, 0, 0]);
-      }
-      return {
-        bones: b,
-        face: { height: 2, depth: 0.3 },
-        stoop: 0.08,
-        headTilt: 0.3,
-        twitch: 0.05,
-        stutter: true,
-        openMaw: maw(b.head, 0.115, 0.27, [0, FACE_Y - 0.05, 0.165], 6),
-      };
-    }
-    case 'widow': {
-      const gown = paint(0x9b9a8f);
-      const hair = paint(0x0a090b);
-      const skin = paint(0x8f958f);
-      const b = human({ skin, top: gown, bottom: gown, shoes: gown, armLength: 0.66 });
-      add(b.torso, 'taper', gown, [0.36, 1.3, 0.3], [0, -0.14, 0]);
-      add(b.head, 'ball', hair, [0.2, 0.22, 0.2], [0, FACE_Y + 0.03, -0.02]);
-      for (let i = 0; i < 17; i++) {
-        const a = (i / 17) * Math.PI * 2;
-        const length = 0.62 + 0.16 * ((i * 5) % 4) / 3;
-        add(b.head, 'cone', hair, [0.055, length, 0.04], [Math.sin(a) * 0.15, FACE_Y + 0.12 - length / 2, Math.cos(a) * 0.15], [Math.PI, 0, 0]);
-      }
-      const eyes = [-1, 1].map((s) => add(b.head, 'ball', glow(0xf2f4ea), [0.032, 0.036, 0.02], [s * 0.066, FACE_Y + 0.06, 0.2]));
-      return {
-        bones: b,
-        face: { height: 1.62, depth: 0.45 },
-        step: 0,
-        glide: true,
-        carry: [-0.12, -0.12],
-        headTilt: 0.42,
-        openMaw: maw(b.head, 0.14, 0.23, [0, FACE_Y - 0.1, 0.205], 8),
-        onLunge: (lunge) => {
-          for (const eye of eyes) eye.visible = lunge > 0;
-        },
-      };
-    }
-    case 'crawler': {
-      const flesh = paint(0x8d7f78);
-      const hair = paint(0x0d0a0a);
-      // Hung from the back of the shoulders, so the head doesn't poke through closed doors.
-      const b = bones(0.55, 0.14, 1.1, 0.17, 1.14);
-      for (const part of [...b.legs, b.torso]) part.position.z = -0.6;
-      add(b.torso, 'taper', flesh, [0.14, 0.62, 0.1], [0, 0.28, 0], [Math.PI, 0, 0]);
-      for (let i = 0; i < 6; i++) add(b.torso, 'cone', flesh, [0.035, 0.09, 0.035], [0, 0.05 + i * 0.09, -0.12], [-Math.PI / 2, 0, 0]);
-      /** Up and out to a joint, then down to the floor. */
-      const bent = (limb: THREE.Object3D, side: number, drop: number) => {
-        const joint = new THREE.Vector3(side * 0.3, 0.26, 0);
-        const foot = new THREE.Vector3(side * 0.42, -drop, 0);
-        for (const [from, to, thick] of [[new THREE.Vector3(), joint, 0.045], [joint, foot, 0.034]] as const) {
-          const length = from.distanceTo(to);
-          const middle = from.clone().add(to).multiplyScalar(0.5);
-          const bone = add(limb, 'tube', flesh, [thick, length, thick], [middle.x, middle.y, middle.z]);
-          bone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
-        }
-        add(limb, 'ball', flesh, [0.055, 0.055, 0.055], [joint.x, joint.y, joint.z]);
-        for (let i = -1; i <= 1; i++) add(limb, 'cone', flesh, [0.014, 0.16, 0.014], [foot.x + i * 0.03, foot.y, 0.07], [Math.PI / 2, 0, 0]);
-      };
-      b.legs.forEach((leg, i) => bent(leg, i ? 1 : -1, 0.53));
-      b.arms.forEach((arm, i) => bent(arm, i ? 1 : -1, 0.6));
-      add(b.head, 'ball', flesh, [0.15, 0.2, 0.16], [0, 0.12, 0.06]);
-      add(b.head, 'ball', hair, [0.157, 0.17, 0.15], [0, 0.18, 0.015]);
-      for (let i = 0; i < 9; i++) {
-        const a = Math.PI * (0.35 + (i / 8) * 1.3);
-        add(b.head, 'cone', hair, [0.035, 0.42, 0.03], [Math.sin(a) * 0.13, 0.36, 0.03 + Math.cos(a) * 0.1]);
-      }
-      for (const s of [-1, 1]) {
-        add(b.head, 'ball', glow(0x050304), [0.044, 0.05, 0.02], [s * 0.06, 0.14, 0.205]);
-        add(b.head, 'ball', glow(0xe8e4d0), [0.013, 0.013, 0.01], [s * 0.06, 0.14, 0.226]);
-      }
-      return {
-        bones: b,
-        face: { height: 1.2, depth: -0.05 },
-        carry: [-1.35, -1.35],
-        reach: 1,
-        stoop: 1.35,
-        rise: 0.85,
-        twitch: 0.16,
-        // Upside down, until it isn't.
-        headTilt: Math.PI,
-        stutter: true,
-        openMaw: maw(b.head, 0.11, 0.2, [0, 0.02, 0.2], 6),
-        gape: 0.3,
-      };
-    }
+    default:
+      throw new Error(`${species} only exists in the lifelike style`);
   }
 }
 
 function animate(walker: Walker, build: Build): Figure {
   const { root, legs, torso, arms, head } = build.bones;
-  const { scale = 1, carry = [0, 0], stoop = 0, step: legSwing = 1, lurch = 0, twitch = 0, headTilt = 0, gape = 0, rise = 0, reach = 0.35 } = build;
+  const { scale = 1, carry = [0, 0], stoop = 0, step: legSwing = 1, lurch = 0, twitch = 0, headTilt = 0, gape = 0, jaw = 1, hover = 0, rise = 0, reach = 0.35 } = build;
   root.scale.multiplyScalar(scale);
   const hip = torso.position.y;
   const mouthRest = build.mouth?.scale.clone();
   const phase = walker.look * 6;
+  // The stage moves the outside; floating moves the inside.
+  const stand = new THREE.Group();
+  stand.add(root);
 
   return {
-    root,
+    root: stand,
     face: build.face ?? { height: (HUMAN.face - 0.04) * scale, depth: 0.2 * scale },
     pose({ stride: smoothStride, moving, time: smoothTime, plead = 0, lunge = 0 }) {
       const held = (value: number, every: number) => (build.stutter && !lunge ? Math.floor(value / every) * every : value);
@@ -309,10 +244,12 @@ function animate(walker: Walker, build: Build): Figure {
       const lean = stoop * (1 - rise * lunge) + lunge * 0.1;
       // One foot lands every PI of this; audio/cues.ts counts on the same number.
       const step = stride * 4.2 + phase;
-      const swing = Math.sin(step) * 0.5 * moving;
+      const swing = hover ? 0 : Math.sin(step) * 0.5 * moving;
+      root.position.y = hover * (1 - lunge) * (1 + 0.18 * Math.sin(smoothTime * 1.7));
       legs[0]!.rotation.x = swing * legSwing;
       legs[1]!.rotation.x = -swing * legSwing;
-      torso.position.y = hip + (build.glide ? 0 : Math.abs(Math.cos(step)) * 0.03 * moving);
+      if (hover) legs.forEach((leg, i) => (leg.rotation.x = (0.22 + 0.1 * Math.sin(smoothTime * 1.3 + i * 1.9)) * (1 - lunge)));
+      torso.position.y = hip + (build.glide || hover ? 0 : Math.abs(Math.cos(step)) * 0.03 * moving);
       torso.rotation.x = lean;
       torso.rotation.z = Math.sin(step) * lurch * moving;
 
@@ -329,12 +266,26 @@ function animate(walker: Walker, build: Build): Figure {
       });
 
       const jerk = Math.sign(Math.sin(time * 5 + phase)) * twitch;
-      head.rotation.z = headTilt * (1 - lunge) + jerk + Math.sin(time * 6 + phase) * 0.12 * plead;
+      // Lingers at each end of the swing, a little over 105 degrees from upright.
+      const sway = Math.sin(time * 2.1 + phase);
+      const loll = build.loll ? Math.sign(sway) * Math.abs(sway) ** 0.7 * 1.87 : 0;
+      head.rotation.z = (headTilt + loll) * (1 - lunge) + jerk + Math.sin(time * 6 + phase) * 0.12 * plead;
       head.rotation.x = -lean;
       // A backward head comes around to look at you, once it's too late.
       head.rotation.y = build.backward ? Math.PI * (1 - Math.min(1, lunge * 1.6)) : 0;
 
-      build.openMaw?.(Math.max(lunge, gape * (0.8 + 0.2 * Math.sin(time * 4 + phase))));
+      build.knees?.forEach((knee, i) => {
+        // Bends as the leg comes forward.
+        knee.rotation.x = hover ? 0.45 : moving * legSwing * (0.12 + 0.85 * Math.max(0, (i ? 1 : -1) * Math.cos(step)));
+      });
+      build.elbows?.forEach((elbow, i) => {
+        const bend = carry[i]! > 0 ? 0.06 : 0.22 + 0.25 * Math.max(0, (i ? -1 : 1) * swing);
+        elbow.rotation.x = -lerp(bend, 0.35, Math.max(plead, lunge));
+      });
+
+      // Stride is minus the distance to the doors, for anyone still in the hallway.
+      const hanging = build.unhinged ? lerp(0.9, jaw * 0.85, 1 - Math.min(1, Math.max(0, (-smoothStride - 2) / 9))) : gape;
+      build.openMaw?.(Math.max(lunge * jaw, plead * (0.55 + 0.35 * Math.sin(time * 7 + phase)), hanging * (0.92 + 0.08 * Math.sin(time * 4 + phase))));
       if (build.mouth && mouthRest) {
         build.mouth.scale.set(lerp(mouthRest.x, 0.045, plead), lerp(mouthRest.y, 0.06, plead), mouthRest.z);
       }

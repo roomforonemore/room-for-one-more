@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Floor, Walker } from '../game/floor.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
 import { flicker, TAKEN_AT, TONES, type Tone, type ToneName } from '../tones.ts';
-import { castFloor } from './cast.ts';
+import { castFloor, COSTUMES, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 import { DOOR, Hotel, SHAFT } from './hotel.ts';
 
@@ -35,8 +36,11 @@ export class Stage {
   /** Lights a lunging face from below, like a flashlight under the chin. */
   private readonly scareLight = new THREE.PointLight(0xd8ffb0, 0, 3);
   private readonly ambient = new THREE.HemisphereLight();
+  /** Shines from down the hallway toward the doors, so whatever is coming throws its shadow ahead of it. */
+  private readonly backLight = new THREE.SpotLight(0xffffff, 0, 30, 0.42, 0.7, 1.1);
   /** Set to leave out shaking and flickering. */
   calm = false;
+  private readonly reflections: THREE.Texture;
   private tone: Tone;
   private hotel: Hotel;
   private figures: Figure[] = [];
@@ -50,7 +54,18 @@ export class Stage {
     this.scene.background = this.fog.color;
     this.scene.fog = this.fog;
     this.carLight.position.set(0, 2.05, 1.45);
-    this.scene.add(this.carLight, this.scareLight, this.ambient);
+    this.backLight.position.set(0.5, 2.55, -15);
+    this.backLight.target.position.set(0, 0.6, 0);
+    this.backLight.castShadow = true;
+    this.backLight.shadow.mapSize.set(1024, 1024);
+    this.backLight.shadow.bias = -0.0006;
+    this.backLight.shadow.normalBias = 0.02;
+    this.backLight.shadow.radius = 4;
+    this.scene.add(this.carLight, this.scareLight, this.ambient, this.backLight, this.backLight.target);
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    const maker = new THREE.PMREMGenerator(this.renderer);
+    this.reflections = maker.fromScene(new RoomEnvironment(), 0.04).texture;
+    maker.dispose();
     this.tone = TONES[tone];
     this.hotel = this.redecorate();
     this.resize();
@@ -67,8 +82,14 @@ export class Stage {
   }
 
   private redecorate(): Hotel {
-    const { look } = this.tone;
+    const { look, lifelike } = this.tone;
     const hotel = new Hotel(look);
+    this.renderer.shadowMap.enabled = lifelike;
+    this.backLight.visible = lifelike;
+    this.backLight.color.set(look.lampColor);
+    this.scene.environment = lifelike ? this.reflections : null;
+    this.scene.environmentIntensity = 0.12;
+    if (lifelike) hotel.root.traverse((o) => void (o.receiveShadow = true));
     this.scene.add(hotel.root);
     this.fog.color.set(look.fog);
     this.carLight.color.set(look.carLightColor);
@@ -76,6 +97,7 @@ export class Stage {
     this.ambient.groundColor.set(look.ambientGround);
     this.showFloor(null);
     this.shownRun = null;
+    if (lifelike) this.rehearse();
     return hotel;
   }
 
@@ -124,6 +146,7 @@ export class Stage {
       const steady = this.calm ? 1 : flicker(time, i, look.flicker);
       this.hotel.lightLamp(i, lerp(...look.lamps, darkness), steady);
     });
+    this.backLight.intensity = 60 * (0.55 + 0.45 * (this.calm ? 1 : flicker(time, 2, look.flicker)));
     this.fog.density = lerp(...look.fogDensity, darkness);
     // In some tones the lights go out for a moment first.
     const blackout = run?.phase === 'caught' && run.phaseTime < scare.blackout;
@@ -160,7 +183,7 @@ export class Stage {
       root.position.set(0, (EYE.height - height) * t * t, lerp(-T.lineDistance, this.eyeZ - gap - depth, t * t));
       root.position.x = w.lane * (1 - t);
       figure.pose({ stride: root.position.z * 2, moving: 1 - t, time, lunge: t });
-      this.scareLight.intensity = 1.2 * t;
+      this.scareLight.intensity = (this.tone.lifelike ? 0.35 : 1.2) * t;
       return;
     }
 
@@ -208,13 +231,35 @@ export class Stage {
     figure.pose({ stride: -shown, moving, time, plead: w.kind === 'person' ? 1 - moving : 0 });
   }
 
+  /** Builds each lifelike character once, a little at a time, so none of them causes a stutter when they first appear. */
+  private rehearse(): void {
+    const { tone } = this;
+    const roles: Role[] = [
+      ...COSTUMES.map((costume) => ({ costume, species: null, flaw: null })),
+      ...tone.species.map((species) => ({ costume: COSTUMES[0], species, flaw: null })),
+      ...(['grin', 'eyes', 'arms'] as const).map((flaw) => ({ costume: COSTUMES[0], species: null, flaw })),
+    ];
+    const next = () => {
+      const role = roles.shift();
+      if (!role || this.tone !== tone) return;
+      const extra = createFigure({ id: 0, kind: 'person', arriveAt: 0, speed: 1, lane: 0, look: 0, lurker: false }, role, true);
+      this.scene.add(extra.root);
+      extra.root.position.y = -50;
+      this.renderer.compile(this.scene, this.camera);
+      this.scene.remove(extra.root);
+      extra.dispose();
+      setTimeout(next, 30);
+    };
+    setTimeout(next, 100);
+  }
+
   private showFloor(floor: Floor | null): void {
     for (const figure of this.figures) {
       this.scene.remove(figure.root);
       figure.dispose();
     }
     const roles = floor ? castFloor(floor, this.tone) : [];
-    this.figures = (floor?.walkers ?? []).map((w, i) => createFigure(w, roles[i]!, this.tone.grim));
+    this.figures = (floor?.walkers ?? []).map((w, i) => createFigure(w, roles[i]!, this.tone.lifelike));
     this.scareLight.intensity = 0;
     for (const figure of this.figures) this.scene.add(figure.root);
     this.shownFloor = floor;

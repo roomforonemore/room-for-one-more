@@ -76,7 +76,7 @@ export class Sound {
   /** One of them gets words. The rest just wail, or nobody could make anything out. */
   plead(lines: string[]): void {
     if (!this.mix || lines.length === 0) return;
-    if (!this.muted) speak(lines[0]!, this.tone.grim);
+    if (!this.muted) speak(lines[0]!, this.tone.lifelike);
     lines.forEach((_, i) => this.mix!.wail(i * 0.3));
   }
 
@@ -282,7 +282,7 @@ class Mix {
               out: this.music,
             });
           });
-        } else if (run.ending === 'finished' && this.mood.grim) {
+        } else if (run.ending === 'finished' && this.mood.lifelike) {
           this.bell(frequency(57), 0.2, 0.25);
         } else if (run.ending === 'finished') {
           [69, 73, 76, 81].forEach((midi, i) => this.bell(frequency(midi), i * 0.13));
@@ -479,7 +479,7 @@ class Mix {
     this.tone({ freq: 700, to: 1900, length: 0.8, gain: 0.14, type: 'sawtooth', attack: 0.05, at });
     this.hiss({ length: 0.9, gain: 0.4, freq: 2600, to: 500, q: 0.7, attack: 0.01, at });
     this.growl(0.4, this.car);
-    if (this.mood.grim) {
+    if (this.mood.lifelike) {
       // A scream with nothing human left in it.
       for (const freq of [880, 933, 1245]) {
         this.tone({ freq, to: freq * 0.55, length: 1.1, gain: 0.13, type: 'sawtooth', attack: 0.01, at });

@@ -199,6 +199,7 @@ menu.addEventListener('change', () => {
     applyTone();
   }
   stage.calm = calm;
+document.body.classList.toggle('calm', calm);
   saveShiftLength(shiftLength);
   saveLevel(level);
   saveTone(tone);
@@ -215,6 +216,7 @@ function applyTone(): void {
 
 menu.querySelector<HTMLInputElement>('input[name="calm"]')!.checked = calm;
 stage.calm = calm;
+document.body.classList.toggle('calm', calm);
 sound.setTone(tone);
 for (const value of [shiftLength, level, tone]) {
   menu.querySelector<HTMLInputElement>(`input[value="${value}"]`)!.checked = true;
