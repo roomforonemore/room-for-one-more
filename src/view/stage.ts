@@ -4,7 +4,7 @@ import type { Floor, Walker } from '../game/floor.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
 import { flicker, TAKEN_AT, TONES, type Tone, type ToneName } from '../tones.ts';
-import { castFloor, COSTUMES, type Role } from './cast.ts';
+import { castFloor, COSTUMES, FLAWS, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 import { boarding, DOOR } from './boarding.ts';
 import { Hotel, SHAFT } from './hotel.ts';
@@ -39,12 +39,16 @@ export class Stage {
   private tone: Tone;
   private hotel: Hotel;
   private figures: Figure[] = [];
+  private waiting: Role[] = [];
+  private readonly rehearsed: Figure[] = [];
   private shownFloor: Floor | null = null;
   private shownRun: Run | null = null;
   private eyeZ = EYE.near;
 
   constructor(canvas: HTMLCanvasElement, tone: ToneName) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    // Asking after every program whether it compiled makes the browser stop and wait for the answer.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.scene.background = this.fog.color;
     this.scene.fog = this.fog;
@@ -92,11 +96,17 @@ export class Stage {
     this.ambient.groundColor.set(look.ambientGround);
     this.showFloor(null);
     this.shownRun = null;
-    if (lifelike) this.rehearse();
+    for (const extra of this.rehearsed.splice(0)) {
+      this.scene.remove(extra.root);
+      extra.dispose();
+    }
+    this.scheduleRehearsal();
     return hotel;
   }
 
   render(run: Run | null, time: number): void {
+    // Never while there's something to watch.
+    if (!run || run.phase === 'riding') this.rehearse();
     const floor = run?.floor ?? null;
     if (floor !== this.shownFloor) this.showFloor(floor);
     if (run && run !== this.shownRun) this.hotel.labelDial(run.shiftLength);
@@ -213,26 +223,36 @@ export class Stage {
     figure.pose({ stride: -shown, moving, time, plead: w.kind === 'person' ? 1 - moving : 0 });
   }
 
-  /** Builds each lifelike character once, a little at a time, so none of them causes a stutter when they first appear. */
-  private rehearse(): void {
-    const { tone } = this;
-    const roles: Role[] = [
-      ...COSTUMES.map((costume) => ({ costume, species: null, flaw: null })),
-      ...tone.species.map((species) => ({ costume: COSTUMES[0], species, flaw: null })),
-      ...(['grin', 'eyes'] as const).map((flaw) => ({ costume: COSTUMES[0], species: null, flaw })),
+  /** Lines up one of every character in this tone, for `rehearse` to go through. */
+  private scheduleRehearsal(): void {
+    const { species } = this.tone;
+    const costume = COSTUMES[0];
+    this.waiting = [
+      ...COSTUMES.map((each) => ({ costume: each, species: null, flaw: null })),
+      ...species.map((each) => ({ costume, species: each, flaw: null })),
+      ...FLAWS.map((each) => ({ costume, species: null, flaw: each })),
     ];
-    const next = () => {
-      const role = roles.shift();
-      if (!role || this.tone !== tone) return;
-      const extra = createFigure({ id: 0, kind: 'person', arriveAt: 0, speed: 1, lane: 0, look: 0, lurker: false }, role, true);
-      this.scene.add(extra.root);
-      extra.root.position.y = -50;
-      this.renderer.compile(this.scene, this.camera);
-      this.scene.remove(extra.root);
-      extra.dispose();
-      setTimeout(next, 30);
-    };
-    setTimeout(next, 100);
+  }
+
+  /**
+   * Draws the next character once, out of sight, so nothing has to be prepared when it first appears.
+   * They're kept afterward: the graphics card's programs are thrown away with the last material that uses them,
+   * and rebuilding those is slow enough to see as a stutter at every new floor.
+   */
+  private rehearse(): void {
+    const last = this.rehearsed.at(-1);
+    if (last) this.scene.remove(last.root);
+    const role = this.waiting.shift();
+    if (!role) return;
+    const extra = createFigure(
+      { id: 0, kind: 'person', arriveAt: 0, speed: 1, lane: 0, look: 0, lurker: false },
+      role,
+      this.tone.lifelike,
+    );
+    extra.root.position.y = -50;
+    extra.root.traverse((o) => void (o.frustumCulled = false));
+    this.scene.add(extra.root);
+    this.rehearsed.push(extra);
   }
 
   private showFloor(floor: Floor | null): void {
