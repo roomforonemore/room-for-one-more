@@ -1,4 +1,4 @@
-import { generateFloor, type Floor, type Rng, type Walker } from './floor.ts';
+import { distanceAt, generateFloor, type Floor, type Rng, type Walker } from './floor.ts';
 import { TUNING as T, type Level } from './tuning.ts';
 
 export type Phase =
@@ -69,6 +69,12 @@ export class Run {
   get leftBehind(): number {
     if (this.clock <= this.cutoff) return 0;
     return this.floor.walkers.filter((w) => w.kind === 'person' && w.arriveAt > this.cutoff).length;
+  }
+
+  /** Meters from the line for anyone on foot in the hallway; negative past it. Decides nothing, only what's seen and heard. */
+  distanceTo(w: Walker): number {
+    const rushing = w.kind === 'person' && w.arriveAt > this.cutoff ? Math.max(0, this.clock - this.cutoff) : 0;
+    return distanceAt(w, this.clock) - rushing * T.rushSpeed;
   }
 
   /** Past the line in time, so in the car or hurrying into it. */

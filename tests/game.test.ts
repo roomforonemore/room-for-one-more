@@ -5,6 +5,7 @@ import { distanceAt, floorName, generateFloor, type Rng } from '../src/game/floo
 import { PleaDeck, PLEAS } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
+import { castFloor, disguiseChance } from '../src/view/cast.ts';
 
 const STEP = 1 / 120;
 
@@ -179,4 +180,32 @@ Deno.test('floor names count down to 1, or ever deeper on an endless shift', () 
   assert.equal(floorName(1, 10), 'Floor 10');
   assert.equal(floorName(10, 10), 'Floor 1');
   assert.equal(floorName(3, Infinity), 'Basement 3');
+});
+
+Deno.test('people look like people, and every monster has exactly one thing wrong', () => {
+  eachFloor((floor) => {
+    const roles = castFloor(floor);
+    roles.forEach((role, i) => {
+      const wrong = [role.species, role.flaw].filter(Boolean).length;
+      assert.equal(wrong, floor.walkers[i]!.kind === 'monster' ? 1 : 0);
+    });
+    assert.equal(new Set(roles.map((r) => r.costume)).size, roles.length);
+  });
+});
+
+Deno.test('disguises start partway down and become common', () => {
+  assert.equal(disguiseChance(0), 0);
+  assert.ok(disguiseChance(1) > 0.8);
+  let disguised = 0;
+  let monsters = 0;
+  for (let seed = 0; seed < 400; seed++) {
+    const floor = generateFloor(10, 10, LEVELS.normal, seeded(seed));
+    castFloor(floor).forEach((role, i) => {
+      const w = floor.walkers[i]!;
+      if (w.kind === 'person' || w.lurker) return;
+      monsters++;
+      if (role.flaw) disguised++;
+    });
+  }
+  assert.ok(Math.abs(disguised / monsters - disguiseChance(1)) < 0.08);
 });

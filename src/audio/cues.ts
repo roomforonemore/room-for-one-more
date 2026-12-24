@@ -18,7 +18,7 @@ export function threat(run: Run): number {
 
 /** Meters from the doors while a figure is walking; null once it has stopped, or before it's in sight. */
 export function walkingDistance(run: Run, w: Walker): number | null {
-  const toLine = distanceAt(w, run.clock);
+  const toLine = run.distanceTo(w);
   if (toLine > T.hallLength) return null;
   if (toLine > 0) return toLine + T.lineDistance;
   const since = run.clock - w.arriveAt;

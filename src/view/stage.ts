@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { distanceAt, type Floor, type Walker } from '../game/floor.ts';
+import type { Floor, Walker } from '../game/floor.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
+import { castFloor } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 
 // The doorway is at z = 0, the car toward +z, the hallway toward -z.
@@ -20,8 +21,10 @@ const MAX_FOV = 78;
 const SPOTS: [number, number][] = [[-1.08, 0.3], [1.08, 0.3], [-1.22, 0.8], [1.22, 0.8]];
 /** From the doorway to their spot. */
 const SETTLE_TIME = 0.6;
+/** How far a lunging face stops from the camera. */
+const LUNGE_GAP = 0.5;
 /** How close to the closing doors people and monsters get when shut out. */
-const SHUT_OUT_DISTANCE = 0.45;
+const SHUT_OUT_DISTANCE = 0.62;
 const LINE_COLOR = new THREE.Color(0xffb52e);
 const CROSSED_COLOR = new THREE.Color(0x7dffa0);
 
@@ -36,6 +39,8 @@ export class Stage {
   private readonly shaft = new THREE.Group();
   private readonly carLight = new THREE.PointLight(0xffe2b0, 1, 9);
   private readonly hallLights: THREE.PointLight[] = [];
+  /** Lights a lunging face from below, like a flashlight under the chin. */
+  private readonly scareLight = new THREE.PointLight(0xd8ffb0, 0, 3);
   private readonly ambient = new THREE.AmbientLight(0xffffff, 0.35);
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private figures: Figure[] = [];
@@ -92,6 +97,7 @@ export class Stage {
     for (const lamp of this.hallLights) lamp.intensity = lerp(16, 4, darkness);
     this.fog.density = lerp(0.025, 0.075, darkness);
 
+    this.scareLight.position.set(0, EYE.height - 0.55, this.eyeZ - 0.1);
     this.camera.position.set(0, EYE.height, this.eyeZ);
     if (!this.calm.matches) {
       if (riding) this.camera.position.y += Math.sin(time * 23) * 0.004;
@@ -105,13 +111,15 @@ export class Stage {
 
   private placeFigure(run: Run, w: Walker, figure: Figure, time: number): void {
     const { root } = figure;
-    const distance = distanceAt(w, run.clock);
+    const distance = run.distanceTo(w);
 
     if (run.caughtBy === w) {
-      // Straight at the operator, ducking so its face fills the view.
+      // Straight at the operator, its face ending up right in front of theirs.
       const t = run.phase === 'over' ? 1 : clamp(run.phaseTime / (T.caughtTime * 0.55), 0, 1);
-      root.position.set(0, -0.3 * t * t, lerp(-T.lineDistance, this.eyeZ - 0.75, t * t));
-      figure.pose(root.position.z * 2, 1, time * 3);
+      const { height, depth } = figure.face;
+      root.position.set(0, (EYE.height - height) * t * t, lerp(-T.lineDistance, this.eyeZ - LUNGE_GAP - depth, t * t));
+      figure.pose({ stride: root.position.z * 2, moving: 1 - t, time, lunge: t });
+      this.scareLight.intensity = 1.2 * t;
       return;
     }
 
@@ -120,14 +128,14 @@ export class Stage {
       const since = run.clock - w.arriveAt;
       if (since < T.boardTime) {
         root.position.set(0, 0, -T.lineDistance * (1 - since / T.boardTime));
-        figure.pose(root.position.z, 1, time);
+        figure.pose({ stride: root.position.z, moving: 1, time });
         return;
       }
       // Through the doors: move to the side and turn to face front.
       const t = clamp((since - T.boardTime) / SETTLE_TIME, 0, 1);
       root.position.set(x * smoothstep(t, 0, 1), 0, z * Math.min(1, t * 1.4));
       root.rotation.y = Math.PI * smoothstep(t, 0.3, 1);
-      figure.pose(t, 1 - smoothstep(t, 0.7, 1), time);
+      figure.pose({ stride: t, moving: 1 - smoothstep(t, 0.7, 1), time });
       return;
     }
 
@@ -146,7 +154,7 @@ export class Stage {
     root.visible = distance <= T.hallLength + 0.01;
     root.position.set(x, 0, -shown);
     root.rotation.y = 0;
-    figure.pose(-shown, moving, time);
+    figure.pose({ stride: -shown, moving, time, plead: w.kind === 'person' ? 1 - moving : 0 });
   }
 
   private showFloor(floor: Floor | null): void {
@@ -154,7 +162,9 @@ export class Stage {
       this.scene.remove(figure.root);
       figure.dispose();
     }
-    this.figures = (floor?.walkers ?? []).map((w) => createFigure(w, floor!.disguise));
+    const roles = floor ? castFloor(floor) : [];
+    this.figures = (floor?.walkers ?? []).map((w, i) => createFigure(w, roles[i]!));
+    this.scareLight.intensity = 0;
     for (const figure of this.figures) this.scene.add(figure.root);
     this.shownFloor = floor;
   }
@@ -236,7 +246,7 @@ export class Stage {
     this.scene.add(this.shaft);
 
     this.carLight.position.set(0, 2.3, 1.5);
-    this.scene.add(this.carLight, this.ambient);
+    this.scene.add(this.carLight, this.scareLight, this.ambient);
     for (const z of [-2.5, -7.5, -13, -19]) {
       const lamp = new THREE.PointLight(0xfff1d8, 1, 10);
       lamp.position.set(0, HALL.height - 0.3, z);

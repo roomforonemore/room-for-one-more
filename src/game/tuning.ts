@@ -24,6 +24,8 @@ export const TUNING = {
   lineDistance: 1.6,
   /** How long people take to hurry from the line through the doors. Must be well under closeTime. */
   boardTime: 0.65,
+  /** Extra speed for people who see the doors closing on them. Too late to help, but they try. */
+  rushSpeed: 4,
   cleanPause: 0.5,
   /** Long enough to read what the people left behind have to say. */
   strikePause: 2.0,
