@@ -403,7 +403,7 @@ class Mix {
   /** An output placed left or right in the hallway to match where a figure is. */
   private beside(w: Walker, distance: number): AudioNode {
     const pan = this.ctx.createStereoPanner();
-    pan.pan.value = w.lane * Math.min(1, Math.max(0, (distance - T.lineDistance) / 4)) * 0.7;
+    pan.pan.value = Math.sign(w.lane) * (0.25 + Math.abs(w.lane)) * Math.min(1, Math.max(0.3, distance / 6)) * 0.7;
     pan.connect(this.hall);
     return pan;
   }

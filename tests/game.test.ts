@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { footfalls, threat, walkingDistance } from '../src/audio/cues.ts';
 import { CHORDS, MELODY, STEPS_PER_BAR } from '../src/audio/tune.ts';
-import { distanceAt, floorName, generateFloor, type Rng } from '../src/game/floor.ts';
+import { distanceAt, floorName, generateFloor, type Rng, type Walker } from '../src/game/floor.ts';
 import { PleaDeck } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
@@ -222,4 +222,41 @@ Deno.test('disguises start partway down and become common', () => {
     }
     assert.ok(Math.abs(disguised / monsters - disguiseChance(1, tone.disguiseFrom)) < 0.08);
   }
+});
+
+/** How much of a figure can be seen past the ones in front, 0–1, from where the operator stands. */
+function visible(walkers: Walker[], target: Walker, time: number): number {
+  const EYE = 1.7;
+  const HALF_WIDTH = 0.3;
+  const span = (w: Walker) => {
+    const depth = distanceAt(w, time) + T.lineDistance + EYE;
+    return [(w.lane - HALF_WIDTH) / depth, (w.lane + HALF_WIDTH) / depth] as const;
+  };
+  const [left, right] = span(target);
+  const inFront = walkers.filter((w) => w.id < target.id && w.arriveAt >= time).map(span);
+  const SAMPLES = 40;
+  let clear = 0;
+  for (let i = 0; i < SAMPLES; i++) {
+    const x = left + ((i + 0.5) / SAMPLES) * (right - left);
+    if (!inFront.some(([a, b]) => x > a && x < b)) clear++;
+  }
+  return clear / SAMPLES;
+}
+
+Deno.test('the front of the line does not hide the first monster', () => {
+  eachFloor(({ walkers }) => {
+    const monster = walkers.find((w) => w.kind === 'monster')!;
+    const people = walkers.filter((w) => w.kind === 'person');
+    if (monster.lurker || people.length === 0) return;
+    // From the doors opening until the last person reaches the line.
+    const until = people.at(-1)!.arriveAt;
+    let seen = 0;
+    let steps = 0;
+    for (let time = 0; time <= until; time += 0.05) {
+      seen += visible(walkers, monster, time);
+      steps++;
+    }
+    assert.ok(seen / steps > 0.7, `only ${(seen / steps).toFixed(2)} visible on average`);
+    assert.ok(visible(walkers, monster, until) > 0.95, `hidden at the moment that matters`);
+  });
 });

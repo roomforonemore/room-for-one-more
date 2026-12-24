@@ -5,14 +5,16 @@ import { TUNING as T } from '../game/tuning.ts';
 import { flicker, TAKEN_AT, TONES, type Tone, type ToneName } from '../tones.ts';
 import { castFloor } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
-import { DOOR, HALL, Hotel, SHAFT } from './hotel.ts';
+import { DOOR, Hotel, SHAFT } from './hotel.ts';
 
 /** The operator stands close to the doors, backing up only when the screen is too narrow to show them. */
 const EYE = { height: 1.5, near: 1.7, far: 2.7 };
 const FOV = 65;
 const MAX_FOV = 78;
 /** Where riders stand: along the sides, so the doorway stays in view. */
-const SPOTS: [number, number][] = [[-1.08, 0.3], [1.08, 0.3], [-1.22, 0.8], [1.22, 0.8]];
+const SPOTS = [{ x: 1.08, z: 0.3 }, { x: 1.22, z: 0.8 }];
+/** Half the width of a person, plus a little. */
+const ELBOW_ROOM = 0.28;
 /** From the doorway to their spot. */
 const SETTLE_TIME = 0.6;
 /** How sharply people are dragged off, in tones where that happens. */
@@ -156,22 +158,28 @@ export class Stage {
       const t = run.phase === 'over' ? 1 : clamp((run.phaseTime - blackout) / (blackout ? 0.18 : T.caughtTime * 0.55), 0, 1);
       const { height, depth } = figure.face;
       root.position.set(0, (EYE.height - height) * t * t, lerp(-T.lineDistance, this.eyeZ - gap - depth, t * t));
+      root.position.x = w.lane * (1 - t);
       figure.pose({ stride: root.position.z * 2, moving: 1 - t, time, lunge: t });
       this.scareLight.intensity = 1.2 * t;
       return;
     }
 
     if (run.isAboard(w)) {
-      const [x, z] = SPOTS[w.id % SPOTS.length]!;
+      const spot = SPOTS[Math.floor(w.id / 2) % SPOTS.length]!;
+      // Stay in lane through the doorway, squeezing toward the middle only if the doors are closing.
+      const passing = Math.min(run.clock, w.arriveAt + T.boardTime);
+      const open = 1 - clamp((passing - run.cutoff) / T.closeTime, 0, 1);
+      const room = Math.max(0, (open * DOOR.width) / 2 - ELBOW_ROOM);
+      const x = clamp(w.lane, -room, room);
       const since = run.clock - w.arriveAt;
       if (since < T.boardTime) {
-        root.position.set(0, 0, -T.lineDistance * (1 - since / T.boardTime));
+        root.position.set(x, 0, -T.lineDistance * (1 - since / T.boardTime));
         figure.pose({ stride: root.position.z, moving: 1, time });
         return;
       }
       // Through the doors: move to the side and turn to face front.
       const t = clamp((since - T.boardTime) / SETTLE_TIME, 0, 1);
-      root.position.set(x * smoothstep(t, 0, 1), 0, z * Math.min(1, t * 1.4));
+      root.position.set(lerp(x, Math.sign(w.lane) * spot.x, smoothstep(t, 0, 1)), 0, spot.z * Math.min(1, t * 1.4));
       root.rotation.y = Math.PI * smoothstep(t, 0.3, 1);
       figure.pose({ stride: t, moving: 1 - smoothstep(t, 0.7, 1), time });
       return;
@@ -179,7 +187,7 @@ export class Stage {
 
     let shown = distance + T.lineDistance;
     let moving = 1;
-    let x = w.lane * (HALL.width / 2 - 0.6) * smoothstep(shown, T.lineDistance, T.lineDistance + 4);
+    let x = w.lane;
     if (distance < 0) {
       // Too late: slow to a stop at the doors, each behind a window, two to a row.
       const place = w.id - run.floor.walkers.filter((other) => run.isAboard(other)).length;
@@ -187,7 +195,7 @@ export class Stage {
       const room = T.lineDistance - stop;
       moving = Math.exp(distance / room);
       shown = stop + room * moving;
-      x = (place % 2 === 0 ? -1 : 1) * (DOOR.width / 4) * (1 - moving ** 3);
+      x = lerp((Math.sign(w.lane) * DOOR.width) / 4, w.lane, moving ** 3);
       if (this.tone.taken && w.kind === 'person' && run.phase !== 'closing') {
         // Something has them.
         const since = run.phase === 'closed' ? run.phaseTime - TAKEN_AT : 1;

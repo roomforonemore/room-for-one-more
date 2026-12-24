@@ -9,7 +9,7 @@ export interface Walker {
   /** When they cross the line on the floor, counted from the moment the doors are fully open. */
   arriveAt: number;
   speed: number;
-  /** Sideways position in the hallway, -1 to 1. */
+  /** Where they walk, in meters from the middle of the hallway; negative is left. */
   lane: number;
   /** 0–1 value the view uses to vary appearance. */
   look: number;
@@ -49,6 +49,12 @@ export function monsterGap(level: Level, hard: number): number {
   return level.gapStart + (level.gapMin - level.gapStart) * hard;
 }
 
+/**
+ * Each figure takes the opposite side from the one ahead, and the second pair walks inside the first.
+ * That way the front of the line never hides what's behind it.
+ */
+const LANES = [0.72, -0.72, 0.36, -0.36];
+
 /** Meters from the line at a given time; negative once they are past it. */
 export function distanceAt(w: Walker, time: number): number {
   return w.speed * (w.arriveAt - time);
@@ -73,6 +79,7 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
   const between = (min: number, max: number) => min + rng() * (max - min);
   const { people, monsters } = pickLine(number, rng);
   const walkers: Walker[] = [];
+  const side = rng() < 0.5 ? -1 : 1;
 
   const add = (kind: Kind, arriveAt: number, speed: number, lurker = false) => {
     // Lines are straight in time, so if each figure starts behind the previous one
@@ -87,7 +94,7 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
       kind,
       arriveAt,
       speed: start / walkTime,
-      lane: between(-1, 1),
+      lane: side * LANES[walkers.length % LANES.length]! + between(-0.05, 0.05),
       look: rng(),
       lurker,
     });

@@ -127,7 +127,8 @@ export function dressGuest(costume: Costume, { look, armLength, skin: skinColor,
       return finish(b, {
         scale: 0.74,
         carry: [0, -0.7],
-        drift: (time) => balloon.rotation.set(Math.sin(time * 1.3 + 1) * 0.07, 0, Math.sin(time * 1.7) * 0.08),
+        // Leans in over the kid's head, so it doesn't cover the face of whatever is behind.
+        drift: (time) => balloon.rotation.set(Math.sin(time * 1.3 + 1) * 0.07, 0, 0.25 + Math.sin(time * 1.7) * 0.06),
       });
     }
     case 'tourist': {
