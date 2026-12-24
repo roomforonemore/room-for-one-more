@@ -229,7 +229,7 @@ function grin(skull: THREE.Object3D): (spread: number) => void {
       }
     }
   });
-  const material = new THREE.MeshStandardMaterial({ map: teeth, roughness: 0.2, emissive: 0xffffff, emissiveMap: teeth, emissiveIntensity: 0.4 });
+  const material = new THREE.MeshStandardMaterial({ map: teeth, roughness: 0.2, emissive: 0xffffff, emissiveMap: teeth, emissiveIntensity: 0.8 });
   const curve = (t: number): [number, number] => {
     const u = t * 2 - 1;
     return [u * 0.066, MOUTH.y - 0.012 + 0.058 * Math.abs(u) ** 1.8];
