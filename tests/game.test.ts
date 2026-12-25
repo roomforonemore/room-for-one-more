@@ -400,3 +400,22 @@ Deno.test('monsters go for the doors on about half of all floors', () => {
   });
   assert.ok(Math.abs(pounding / floors - T.poundChance) < 0.03);
 });
+
+Deno.test('the next floor holds still until its doors start to open', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    const run = new Run(10, LEVELS.normal, seeded(seed));
+    let first: number[] | null = null;
+    for (let t = 0; t < 40 && run.phase !== 'over'; t += STEP) {
+      if (run.phase === 'open' && perfect(run)) run.pressClose();
+      run.update(STEP);
+      const coming = run.cutoff === Infinity && (run.phase === 'riding' || (run.phase === 'opening' && run.phaseTime === 0));
+      if (!coming) {
+        first = null;
+        continue;
+      }
+      const places = run.floor.walkers.map((w) => shutOut(run, w, false).ahead);
+      first ??= places;
+      assert.deepEqual(places, first);
+    }
+  }
+});

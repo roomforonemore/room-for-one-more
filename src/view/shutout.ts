@@ -36,9 +36,13 @@ export interface ShutOut {
   hit: number | null;
 }
 
-/** The clock stops when the car moves off, but whoever is at the glass carries on until they're out of sight. */
+/**
+ * The clock stops when the car moves off, but whoever is at the glass carries on until they're out of sight.
+ * Only on the floor being left: the next one comes into view before its clock starts, and has to hold still.
+ */
 function now(run: Run): number {
-  return run.clock + (run.phase === 'riding' ? run.phaseTime : 0);
+  const leaving = run.phase === 'riding' && run.cutoff !== Infinity;
+  return run.clock + (leaving ? run.phaseTime : 0);
 }
 
 /** Walking up and stopping in front of the doors. */
