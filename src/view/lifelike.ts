@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import type { Walker } from '../game/floor.ts';
 import { glow } from './body.ts';
 import { gapingHead } from './gape.ts';
+import { grinningHead } from './smile.ts';
 import type { Costume, Role } from './cast.ts';
 import type { Build } from './figure.ts';
 import {
   canvas,
   cloth,
-  drawnOut,
   EYE,
   fur,
   hair,
@@ -23,7 +23,6 @@ import {
   scalpHair,
   shared,
   skin,
-  SKULL,
   speckle,
 } from './sculpt.ts';
 import { pound } from './shutout.ts';
@@ -65,54 +64,22 @@ const ball = (r: number) => shared(`ball:${r}`, () => new THREE.SphereGeometry(r
 
 // ---- Faces ----
 
-/** `gaping` opens the whole face. The others only drop the jaw. */
-type Mouth = 'plain' | 'fangs' | 'gaping';
+/** `gaping` opens the whole face, and `grinning` stretches it. The others only drop the jaw. */
+type Mouth = 'plain' | 'fangs' | 'gaping' | 'grinning';
 
 interface Face {
   skull: THREE.Group;
-  /** 0 = shut, 1 = a scream, 2 = a jaw off its hinges. */
+  /** 0 = shut, 1 = a scream, 2 = a jaw off its hinges. For a grin, 0 = far off and 1 = close to. */
   open(amount: number): void;
-  /** Draws the lower half of the face out, from 0 to 1. */
-  lengthen(amount: number): void;
-}
-
-/** Roughly how far forward the face is at a point, before the features. */
-function faceZ(x: number, y: number): number {
-  const low = smoothstep(-y, 0.012, 0.108);
-  const width = SKULL.x * (1 - 0.3 * low);
-  return SKULL.z * Math.sqrt(Math.max(0, 1 - (x / width) ** 2 - (y / SKULL.y) ** 2)) + 0.012 * low - 0.006;
-}
-
-/** A strip laid over the face: `path` gives the middle of it, and `half` its half-width, along t from 0 to 1. */
-function strip(key: string, path: (t: number) => [number, number], half: (t: number) => number, lift: number): THREE.BufferGeometry {
-  return shared(`strip:${key}`, () => {
-    const g = new THREE.PlaneGeometry(1, 1, 40, 4);
-    const p = g.getAttribute('position');
-    for (let i = 0; i < p.count; i++) {
-      const t = p.getX(i) + 0.5;
-      const [x, y] = path(t);
-      const [x2, y2] = path(Math.min(1, t + 0.01));
-      const [dx, dy] = t < 0.99 ? [x2 - x, y2 - y] : [x - path(0.98)[0], y - path(0.98)[1]];
-      const d = Math.hypot(dx, dy) || 1;
-      const w = p.getY(i) * 2 * half(t);
-      const [px, py] = [x - (dy / d) * w, y + (dx / d) * w];
-      p.setXYZ(i, px, py, faceZ(px, py) + lift);
-    }
-    g.computeVertexNormals();
-    // Stretches along with the face underneath.
-    const long = Array.from({ length: p.count }, (_, i) => drawnOut(p.getY(i), p.getZ(i))).flatMap(({ y, z }) => [0, y, z]);
-    g.morphTargetsRelative = true;
-    g.morphAttributes.position = [new THREE.Float32BufferAttribute(long, 3)];
-    return g;
-  });
 }
 
 function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, eyes: 'living' | 'staring' | 'milky' | 'none', mouth: Mouth): Face {
   const fangs = mouth === 'fangs';
   const gaping = mouth === 'gaping' ? gapingHead(kind) : null;
+  const grinning = mouth === 'grinning' ? grinningHead(kind) : null;
   const skull = group(into, [0, SKULL_LIFT, 0.012]);
   skull.scale.setScalar(HEAD_SCALE);
-  const face = put(skull, gaping?.face ?? headShape(kind), flesh);
+  const face = put(skull, gaping?.face ?? grinning?.face ?? headShape(kind), flesh);
   // Only the head itself has painted-on color.
   const plain = (flesh as THREE.MeshPhysicalMaterial).clone();
   plain.vertexColors = false;
@@ -146,12 +113,25 @@ function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, 
     const rest = lids.map((lid) => lid.rotation.x);
     return {
       skull,
-      // It has its own way of getting longer.
-      lengthen: () => {},
       open(amount) {
         for (const part of parts) part.morphTargetInfluences![0] = amount;
         // The eyelids are dragged apart with everything else.
         lids.forEach((lid, i) => (lid.rotation.x = rest[i]! + (i % 2 ? 0.26 : -0.3) * Math.min(1, amount)));
+      },
+    };
+  }
+
+  if (grinning) {
+    const parts = [
+      face,
+      put(skull, grinning.gums, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })),
+      // Faintly lit from within, so the smile arrives before the rest of the face does.
+      put(skull, grinning.teeth, new THREE.MeshStandardMaterial({ color: 0xd9cda8, roughness: 0.28, emissive: 0xd9cda8, emissiveIntensity: 0.28 })),
+    ];
+    return {
+      skull,
+      open(amount) {
+        for (const part of parts) part.morphTargetInfluences![0] = amount;
       },
     };
   }
@@ -189,7 +169,6 @@ function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, 
 
   return {
     skull,
-    lengthen: (amount) => void (face.morphTargetInfluences![2] = amount),
     open(amount) {
       // Past about 1.2, the corners go too.
       const torn = Math.min(1, Math.max(0, (amount - 1.2) / 1.6));
@@ -207,54 +186,6 @@ function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, 
       rows[1]!.position.z = 0.0088 * amount;
       for (const row of rows) row.scale.set(1 + 0.95 * torn, 1 + 0.5 * torn, 1);
     },
-  };
-}
-
-/** A smile from cheekbone to cheekbone. The result spreads it, from 0 to 1, until it's wider than the face and has pulled the face down with it. */
-function grin({ skull, lengthen }: Face): (spread: number) => void {
-  const teeth = canvas('grin', 1024, (g, size) => {
-    g.fillStyle = '#1c0305';
-    g.fillRect(0, 0, size, size);
-    const count = 22;
-    const w = size / count;
-    // Two rows of long teeth in raw gums, meeting in an uneven bite.
-    for (const [edge, away] of [[0, 1], [size, -1]] as const) {
-      const gum = g.createLinearGradient(0, edge, 0, edge + away * size * 0.24);
-      gum.addColorStop(0, '#5a1218');
-      gum.addColorStop(1, '#8a2a2c');
-      g.fillStyle = gum;
-      g.fillRect(0, away > 0 ? 0 : size * 0.8, size, size * 0.2);
-      for (let i = 0; i < count; i++) {
-        const root = edge + away * size * (0.1 + noise(i + (away > 0 ? 0 : 60)) * 0.05);
-        const tip = size / 2 - away * size * (0.05 + noise(i + (away > 0 ? 9 : 80)) * 0.03);
-        const shade = g.createLinearGradient(i * w, 0, (i + 1) * w, 0);
-        shade.addColorStop(0, '#3d2f1e');
-        shade.addColorStop(0.3, '#efe5c6');
-        shade.addColorStop(0.7, '#d8caa2');
-        shade.addColorStop(1, '#3d2f1e');
-        g.fillStyle = shade;
-        g.beginPath();
-        g.roundRect(i * w + 2, Math.min(root, tip), w - 4, Math.abs(tip - root), [16, 16, 16, 16]);
-        g.fill();
-      }
-    }
-  });
-  const material = new THREE.MeshStandardMaterial({ map: teeth, roughness: 0.2, emissive: 0xffffff, emissiveMap: teeth, emissiveIntensity: 0.8 });
-  const curve = (t: number): [number, number] => {
-    const u = t * 2 - 1;
-    return [u * 0.066, MOUTH.y - 0.012 + 0.058 * Math.abs(u) ** 1.8];
-  };
-  const taper = (t: number) => 1 - Math.abs(t * 2 - 1) ** 3.2;
-  // Grows from the middle of the mouth.
-  const smile = group(skull, [0, MOUTH.y, 0.03]);
-  const at: Vec3 = [0, -MOUTH.y, -0.03];
-  const lips = put(smile, strip('lips', curve, (t) => 0.0285 * taper(t) + 0.003, 0.0115), skin(0x35090c), at);
-  const bite = put(smile, strip('grin', curve, (t) => 0.0235 * taper(t) + 0.0008, 0.0145), material, at);
-  return (spread) => {
-    smile.scale.set(1 + 0.38 * spread, 1 + 0.12 * spread, 1 + 0.2 * spread);
-    const long = 0.15 + 0.85 * spread;
-    lengthen(long);
-    for (const part of [lips, bite]) part.morphTargetInfluences![0] = long;
   };
 }
 
@@ -565,7 +496,7 @@ export function buildLifelike({ look, speed }: Walker, { costume, species, flaw 
 }
 
 function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
-  const { face3d, ...build } = dress(costume, look, flaw === 'grin' ? 'staring' : 'living', flaw === 'jaw' ? 'gaping' : flaw ? 'fangs' : 'plain');
+  const { face3d, ...build } = dress(costume, look, flaw === 'grin' ? 'staring' : 'living', flaw === 'jaw' ? 'gaping' : flaw === 'grin' ? 'grinning' : flaw ? 'fangs' : 'plain');
   const scale = build.scale ?? 1;
   build.face = { height: (flaw === 'jaw' ? 1.4 : 1.53) * scale, depth: (flaw === 'jaw' ? 0.31 : 0.19) * scale };
   if (!flaw) return build;
@@ -583,10 +514,10 @@ function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
     build.twitch = 0.03;
   }
   if (flaw === 'grin') {
-    build.spread = grin(face3d);
     // It never opens. It only gets bigger.
-    build.jaw = 0;
-    build.face = { height: 1.42 * scale, depth: 0.34 * scale };
+    build.openMaw = undefined;
+    build.spread = face3d.open;
+    build.face = { height: 1.42 * scale, depth: 0.32 * scale };
   }
   return build;
 }

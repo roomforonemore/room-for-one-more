@@ -11,6 +11,7 @@ import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
 import { flicker, TONES } from '../src/tones.ts';
 import { close, EYE_HEIGHT, wide } from '../src/view/framing.ts';
 import { gapingHead } from '../src/view/gape.ts';
+import { grinningHead } from '../src/view/smile.ts';
 import { boarding, intruding } from '../src/view/boarding.ts';
 import { blows, shutOut } from '../src/view/shutout.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
@@ -493,6 +494,24 @@ Deno.test('a monster that crosses the line keeps coming before it strikes, and s
       } else {
         assert.ok(last < -0.5 && run.doorOpen === 0);
       }
+    }
+  }
+});
+
+Deno.test('a big grin is part of the face: it stretches the jaw, and the teeth stay inside the skin', () => {
+  for (const kind of ['plain', 'gaunt', 'old', 'child'] as const) {
+    const { face, teeth } = grinningHead(kind);
+    for (const amount of [0, 1, 1.4]) {
+      const points = (g: BufferGeometry) => {
+        const [p, m] = [g.getAttribute('position'), g.morphAttributes.position![0]!];
+        return Array.from({ length: p.count }, (_, i) => [p.getX(i) + amount * m.getX(i), p.getY(i) + amount * m.getY(i), p.getZ(i) + amount * m.getZ(i)] as const);
+      };
+      const [skin, enamel] = [points(face), points(teeth)];
+      const widest = Math.max(...skin.map(([x]) => x));
+      assert.ok(Math.max(...enamel.map(([x]) => x)) < widest);
+      const chin = Math.min(...skin.map(([, y]) => y));
+      assert.ok(Math.min(...enamel.map(([, y]) => y)) > chin + 0.02);
+      if (amount === 1) assert.ok(chin < -0.2, `chin at ${chin}`);
     }
   }
 });

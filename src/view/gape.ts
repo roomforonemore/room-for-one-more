@@ -33,7 +33,7 @@ function stretch(p: THREE.Vector3, below: boolean): THREE.Vector3 {
 }
 
 /** Builds a shape along with its open position, working out the shading for both. */
-function morphing(shut: number[], open: number[], index: number[] | null, colors?: ArrayLike<number>): THREE.BufferGeometry {
+export function morphing(shut: number[], open: number[], index: number[] | null, colors?: ArrayLike<number>): THREE.BufferGeometry {
   const normals = (positions: number[]) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -53,6 +53,57 @@ function morphing(shut: number[], open: number[], index: number[] | null, colors
   return g;
 }
 
+export interface CutFace {
+  /** Every point of the shut face, and whether it's on the lower side of the cut. */
+  points: { at: THREE.Vector3; below: boolean }[];
+  index: number[];
+  colors: ArrayLike<number>;
+  /** The edges of the cut, from one corner to the other. */
+  top: THREE.Vector3[];
+  bottom: THREE.Vector3[];
+}
+
+/** Cuts a face open between the lips, out to `half` meters on either side of the middle. Shut, it's only a line. */
+export function cutFace(kind: FaceKind, half: number): CutFace {
+  const whole = head(kind);
+  const source = whole.getAttribute('position');
+  const { columns, rows } = HEAD_GRID;
+  const width = columns + 1;
+  const at = (row: number, column: number) => new THREE.Vector3().fromBufferAttribute(source, row * width + column);
+
+  // Every row is level, so the cut runs between two of them.
+  let upper = 0;
+  while (at(upper + 1, columns / 2).y > MOUTH.y) upper++;
+  const lower = upper + 1;
+  const cut = Array.from({ length: width }, (_, c) => c).filter((c) => {
+    const p = at(upper, c);
+    return p.z > 0 && Math.abs(p.x) < half;
+  });
+  const [first, last] = [cut[0]!, cut.at(-1)!];
+
+  const points: CutFace['points'] = [];
+  const [top, bottom]: [THREE.Vector3[], THREE.Vector3[]] = [[], []];
+  for (let row = 0; row <= rows; row++) {
+    for (let c = 0; c <= columns; c++) {
+      const p = at(row, c);
+      if (c >= first && c <= last && (row === upper || row === lower)) {
+        p.y = MOUTH.y + (row === upper ? 0.0005 : -0.0005);
+        (row === upper ? top : bottom).push(p);
+      }
+      points.push({ at: p, below: row >= lower });
+    }
+  }
+  const index: number[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let c = 0; c < columns; c++) {
+      if (row === upper && c >= first && c < last) continue;
+      const a = row * width + c;
+      index.push(a, a + width, a + 1, a + 1, a + width, a + width + 1);
+    }
+  }
+  return { points, index, colors: whole.getAttribute('color').array, top, bottom };
+}
+
 export interface GapingParts {
   face: THREE.BufferGeometry;
   gullet: THREE.BufferGeometry;
@@ -62,43 +113,10 @@ export interface GapingParts {
 
 export function gapingHead(kind: FaceKind): GapingParts {
   return shared(`gape:${kind}`, () => {
-    const whole = head(kind);
-    const source = whole.getAttribute('position');
-    const { columns, rows } = HEAD_GRID;
-    const width = columns + 1;
-    const at = (row: number, column: number) => new THREE.Vector3().fromBufferAttribute(source, row * width + column);
-
-    // Every row is level, so the cut runs between two of them.
-    let upper = 0;
-    while (at(upper + 1, columns / 2).y > MOUTH.y) upper++;
-    const lower = upper + 1;
-    const cut = Array.from({ length: width }, (_, c) => c).filter((c) => {
-      const p = at(upper, c);
-      return p.z > 0 && Math.abs(p.x) < CUT;
-    });
-    const [first, last] = [cut[0]!, cut.at(-1)!];
-
-    const [shut, open]: [number[], number[]] = [[], []];
-    const lips: Record<'top' | 'bottom', THREE.Vector3[]> = { top: [], bottom: [] };
-    for (let row = 0; row <= rows; row++) {
-      for (let c = 0; c <= columns; c++) {
-        const p = at(row, c);
-        const inCut = c >= first && c <= last && (row === upper || row === lower);
-        // Bring the lips together, so a shut mouth is only a line.
-        if (inCut) p.y = MOUTH.y + (row === upper ? 0.0005 : -0.0005);
-        if (inCut) lips[row === upper ? 'top' : 'bottom'].push(p);
-        shut.push(...p);
-        open.push(...stretch(p, row >= lower));
-      }
-    }
-    const index: number[] = [];
-    for (let row = 0; row < rows; row++) {
-      for (let c = 0; c < columns; c++) {
-        if (row === upper && c >= first && c < last) continue;
-        const a = row * width + c;
-        index.push(a, a + width, a + 1, a + 1, a + width, a + width + 1);
-      }
-    }
+    const { points, index, colors, top, bottom } = cutFace(kind, CUT);
+    const lips = { top, bottom };
+    const shut = points.flatMap(({ at }) => [...at]);
+    const open = points.flatMap(({ at, below }) => [...stretch(at, below)]);
 
     // The lining: rings running from the lips back to a dark center, shallow enough to stay in front of the neck.
     const loop = [
@@ -163,7 +181,7 @@ export function gapingHead(kind: FaceKind): GapingParts {
     }
 
     return {
-      face: morphing(shut, open, index, whole.getAttribute('color').array),
+      face: morphing(shut, open, index, colors),
       gullet: morphing(liningShut, liningOpen, liningIndex, liningColor),
       teeth: morphing(teethShut, teethOpen, null),
       tongue: morphing(tongueShut, tongueOpen, Array.from(blob.getIndex()!.array)),
