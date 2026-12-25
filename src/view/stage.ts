@@ -7,13 +7,10 @@ import { flicker, TONES, type Tone, type ToneName } from '../tones.ts';
 import { castFloor, COSTUMES, FLAWS, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 import { boarding, DOOR } from './boarding.ts';
+import { between, close, closeness, EYE_HEIGHT, isTall, wide, type Frame } from './framing.ts';
 import { Hotel, SHAFT } from './hotel.ts';
 import { impact, shutOut } from './shutout.ts';
 
-/** The operator stands close to the doors, backing up only when the screen is too narrow to show them. */
-const EYE = { height: 1.5, near: 1.7, far: 2.7 };
-const FOV = 65;
-const MAX_FOV = 78;
 const LINE_COLOR = new THREE.Color(0xffb52e);
 const CROSSED_COLOR = new THREE.Color(0x7dffa0);
 
@@ -22,7 +19,7 @@ const { smoothstep, lerp, clamp } = THREE.MathUtils;
 export class Stage {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 60);
+  private readonly camera = new THREE.PerspectiveCamera(65, 1, 0.05, 60);
   private readonly fog = new THREE.FogExp2(0, 0.03);
   private readonly carLight = new THREE.PointLight(0xffffff, 1, 9);
   /** Lights a lunging face from below, like a flashlight under the chin. */
@@ -40,7 +37,8 @@ export class Stage {
   private readonly rehearsed: Figure[] = [];
   private shownFloor: Floor | null = null;
   private shownRun: Run | null = null;
-  private eyeZ = EYE.near;
+  private frames!: { wide: Frame; close: Frame };
+  private eyeZ = 0;
   /** How hard the doors are being hit right now, 0–1. */
   private shake = 0;
   /** Where along the doors something is looking in, if anything is. */
@@ -115,6 +113,7 @@ export class Stage {
     const { look, scare, lifelike } = this.tone;
     const { doors, shaft, line, lineGlow, lamps } = this.hotel;
 
+    this.aim(between(this.frames.wide, this.frames.close, run ? closeness(run) : 0));
     const riding = run?.phase === 'riding';
     const doorOpen = run?.doorOpen ?? 0;
 
@@ -176,10 +175,10 @@ export class Stage {
       this.scareLight.position.set(this.atWindow, 1.15, -0.13);
       this.scareLight.intensity = lifelike ? 0.16 : 0.1;
     } else {
-      this.scareLight.position.set(0, EYE.height - 0.55, this.eyeZ - 0.1);
+      this.scareLight.position.set(0, EYE_HEIGHT - 0.55, this.eyeZ - 0.1);
       if (run?.phase !== 'caught' && run?.phase !== 'over') this.scareLight.intensity = 0;
     }
-    this.camera.position.set(0, EYE.height, this.eyeZ);
+    this.camera.position.set(0, EYE_HEIGHT, this.eyeZ);
     if (!this.calm) {
       this.camera.position.y += rattle * 0.007;
       if (riding) this.camera.position.y += Math.sin(time * 23) * 0.004;
@@ -200,7 +199,7 @@ export class Stage {
       // Straight at the operator, its face ending up right in front of theirs.
       const t = run.phase === 'over' ? 1 : clamp((run.phaseTime - blackout) / (blackout ? 0.18 : T.caughtTime * 0.55), 0, 1);
       const { height, depth } = figure.face;
-      root.position.set(0, (EYE.height - height) * t * t, lerp(-T.lineDistance, this.eyeZ - gap - depth, t * t));
+      root.position.set(0, (EYE_HEIGHT - height) * t * t, lerp(-T.lineDistance, this.eyeZ - gap - depth, t * t));
       root.position.x = w.lane * (1 - t);
       figure.pose({ stride: root.position.z * 2, moving: 1 - t, time, lunge: t });
       this.scareLight.intensity = (this.tone.lifelike ? 0.35 : 1.2) * t;
@@ -264,7 +263,7 @@ export class Stage {
       figure.dispose();
     }
     const roles = floor ? castFloor(floor, this.tone) : [];
-    this.figures = (floor?.walkers ?? []).map((w, i) => createFigure(w, roles[i]!, this.tone.lifelike));
+    this.figures = (floor?.walkers ?? []).map((w, i) => createFigure(w, roles[i]!, this.tone.lifelike, isTall(innerWidth, innerHeight)));
     this.scareLight.intensity = 0;
     for (const figure of this.figures) this.scene.add(figure.root);
     this.shownFloor = floor;
@@ -274,12 +273,15 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
-    // On tall screens, step back and then widen until the whole doorway fits.
-    const halfDoor = DOOR.width / 2 + 0.15;
-    const reach = Math.tan((MAX_FOV / 2) * THREE.MathUtils.DEG2RAD) * this.camera.aspect;
-    this.eyeZ = clamp(halfDoor / reach, EYE.near, EYE.far);
-    const needed = 2 * Math.atan(halfDoor / this.eyeZ / this.camera.aspect) * THREE.MathUtils.RAD2DEG;
-    this.camera.fov = Math.max(FOV, needed);
+    this.frames = { wide: wide(innerWidth, innerHeight), close: close(innerWidth, innerHeight) };
+  }
+
+  private aim({ eyeZ, halfHeight, horizon }: Frame): void {
+    this.eyeZ = eyeZ;
+    this.camera.fov = 2 * Math.atan(halfHeight) * THREE.MathUtils.RAD2DEG;
     this.camera.updateProjectionMatrix();
+    // Slide the picture up or down without tilting, so the walls stay upright.
+    this.camera.projectionMatrix.elements[9] = 2 * horizon - 1;
+    this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
   }
 }

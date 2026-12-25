@@ -87,13 +87,22 @@ export interface Build {
   glass?: number;
 }
 
-export function createFigure(walker: Walker, role: Role, lifelike: boolean): Figure {
+/** How much bigger lifelike heads are on a tall, narrow screen. */
+const PHONE_HEAD = 1.25;
+
+export function createFigure(walker: Walker, role: Role, lifelike: boolean, tall = false): Figure {
   const build = lifelike
     ? buildLifelike(walker, role)
     : role.species ? buildMonster(walker, role) : buildGuest(walker, role);
   // Some flaws are hard to read from down the hallway: a child's small face, or the back of a head.
   // Those ones give themselves away by floating.
   if (role.flaw === 'head' || (role.flaw && role.costume === 'kid')) build.hover = 0.32;
+  // The cartoon heads are big already. Lifelike ones are lost on a phone, and most of what's wrong with anyone is there.
+  if (lifelike && tall) {
+    build.bones.head.scale.setScalar(PHONE_HEAD);
+    if (build.face) build.face = { height: build.face.height + 0.045, depth: build.face.depth + 0.045 };
+    if (build.glass) build.glass += 0.05;
+  }
   return animate(walker, build);
 }
 

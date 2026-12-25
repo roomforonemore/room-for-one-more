@@ -9,6 +9,7 @@ import { PleaDeck } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
 import { flicker, TONES } from '../src/tones.ts';
+import { close, EYE_HEIGHT, wide } from '../src/view/framing.ts';
 import { boarding } from '../src/view/boarding.ts';
 import { blows, shutOut } from '../src/view/shutout.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
@@ -418,4 +419,20 @@ Deno.test('the next floor holds still until its doors start to open', () => {
       assert.deepEqual(places, first);
     }
   }
+});
+
+Deno.test('phones get a much closer view, with the line, the lanes, and the button all clear', () => {
+  // In a browser and full screen, from small to large.
+  for (const [width, height] of [[320, 500], [375, 553], [390, 664], [390, 844], [412, 760], [430, 932]] as const) {
+    const [far, near] = [wide(width, height), close(width, height)];
+    // How big someone 8 meters past the line looks.
+    const size = (f: typeof far) => 1 / (f.halfHeight * (8 + T.lineDistance + f.eyeZ));
+    assert.ok(size(near) / size(far) > 1.4, `${width}x${height}: only ${size(near) / size(far)}`);
+    const toLine = T.lineDistance + near.eyeZ;
+    assert.ok((near.halfHeight * width) / height * toLine >= 1.09);
+    const line = (near.horizon + EYE_HEIGHT / toLine / near.halfHeight / 2) * height;
+    assert.ok(line <= height - 112, `${width}x${height}: line at ${line}`);
+  }
+  // Wide screens are left alone.
+  assert.deepEqual(close(1440, 900), wide(1440, 900));
 });
