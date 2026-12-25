@@ -2,9 +2,9 @@ import { LEVELS, type LevelName } from './game/tuning.ts';
 import { TONES, type ToneName } from './tones.ts';
 
 export const SHIFT_LENGTHS = [5, 10, 20, Infinity];
-const DEFAULT_LENGTH = 10;
+const DEFAULT_LENGTH = 5;
 const DEFAULT_LEVEL: LevelName = 'normal';
-const DEFAULT_TONE: ToneName = 'spooky';
+const DEFAULT_TONE: ToneName = 'scary';
 
 // Storage can be unavailable (private windows, blocked site data); the game works without it.
 function read(key: string): string | null {
@@ -75,9 +75,9 @@ export interface Shift {
   length: number;
 }
 
-// The default tone has no prefix because its scores were saved before there were tones.
+// Spooky scores have no mood in their key because they were first saved before there were moods.
 const bestKey = ({ tone, level, length }: Shift) =>
-  `best:${tone === DEFAULT_TONE ? '' : `${tone}:`}${level}:${length}`;
+  `best:${tone === 'spooky' ? '' : `${tone}:`}${level}:${length}`;
 
 export function loadBest(shift: Shift): number {
   return Number(read(bestKey(shift))) || 0;
