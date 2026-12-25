@@ -29,6 +29,8 @@ export const TUNING = {
   cleanPause: 0.5,
   /** Longer when a monster is right behind the doors, to let it have its say. */
   closeCall: 1.1,
+  /** How often the monsters on a floor go for the doors at all. Otherwise they walk up and stare. */
+  poundChance: 0.5,
   /** How near the line a monster has to be at the press to reach the doors. Meters. */
   chargeRange: 6,
   /** Long enough to read what the people left behind have to say. */

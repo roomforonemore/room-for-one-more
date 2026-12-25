@@ -373,8 +373,9 @@ Deno.test('monsters shut out charge the doors, never come through them, and leav
 });
 
 Deno.test('the car waits a little longer when something is at the doors', () => {
-  const wait = (seed: number, press: (run: Run) => boolean) => {
-    const run = new Run(10, LEVELS.normal, seeded(seed));
+  const wait = (pounding: boolean, press: (run: Run) => boolean) => {
+    const run = new Run(10, LEVELS.normal, seeded(1));
+    run.floor.pounding = pounding;
     while (run.phase !== 'closed') {
       if (run.phase === 'open' && press(run)) run.pressClose();
       run.update(STEP);
@@ -384,7 +385,18 @@ Deno.test('the car waits a little longer when something is at the doors', () => 
     return time;
   };
   // The first floor has nobody behind the people unless you dawdle.
-  assert.ok(Math.abs(wait(1, perfect) - T.cleanPause) < 0.05);
-  const dawdled = wait(1, (run) => run.floor.walkers.at(-1)!.arriveAt - run.clock < 0.3);
-  assert.ok(Math.abs(dawdled - T.closeCall) < 0.05);
+  assert.ok(Math.abs(wait(true, perfect) - T.cleanPause) < 0.05);
+  const dawdle = (run: Run) => run.floor.walkers.at(-1)!.arriveAt - run.clock < 0.3;
+  assert.ok(Math.abs(wait(true, dawdle) - T.closeCall) < 0.05);
+  assert.ok(Math.abs(wait(false, dawdle) - T.cleanPause) < 0.05);
+});
+
+Deno.test('monsters go for the doors on about half of all floors', () => {
+  let floors = 0;
+  let pounding = 0;
+  eachFloor((floor) => {
+    floors++;
+    if (floor.pounding) pounding++;
+  });
+  assert.ok(Math.abs(pounding / floors - T.poundChance) < 0.03);
 });

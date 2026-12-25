@@ -26,6 +26,8 @@ export interface Floor {
   disguise: number;
   /** 0 = well lit, 1 = darkest. */
   darkness: number;
+  /** Whether its monsters charge the doors when they're shut out. */
+  pounding: boolean;
 }
 
 /**
@@ -120,5 +122,5 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
     add('monster', wait * between(1, 1.15), T.lurkerSpeed, true);
   }
 
-  return { number, walkers, disguise: hard, darkness: hard };
+  return { number, walkers, disguise: hard, darkness: hard, pounding: rng() < T.poundChance };
 }

@@ -66,7 +66,7 @@ function charge(run: Run, w: Walker, taken: boolean): { side: number; from: numb
     else free.delete(Math.sign(p.lane));
   }
   for (const monster of run.floor.walkers) {
-    if (monster.kind !== 'monster' || !run.isClose(monster)) continue;
+    if (!run.willPound(monster)) continue;
     const own = Math.sign(monster.lane);
     const side = free.has(own) ? own : free.has(-own) ? -own : 0;
     if (!side) return null;
