@@ -7,10 +7,12 @@ import { flicker, TONES, type Tone, type ToneName } from '../tones.ts';
 import { castFloor, COSTUMES, FLAWS, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 import { boarding, DOOR, intruding } from './boarding.ts';
-import { between, close, closeness, EYE_HEIGHT, isTall, wide, type Frame } from './framing.ts';
+import { between, close, closeness, EYE_HEIGHT, faceToFace, isTall, wide, type Frame } from './framing.ts';
 import { Hotel, SHAFT } from './hotel.ts';
 import { impact, shutOut } from './shutout.ts';
 
+/** From the doorway to right in front of the camera, in seconds. */
+const LUNGE_TIME = 0.2;
 const LINE_COLOR = new THREE.Color(0xffb52e);
 const CROSSED_COLOR = new THREE.Color(0x7dffa0);
 
@@ -38,6 +40,7 @@ export class Stage {
   private shownFloor: Floor | null = null;
   private shownRun: Run | null = null;
   private frames!: { wide: Frame; close: Frame };
+  private frame!: Frame;
   private eyeZ = 0;
   /** How hard the doors are being hit right now, 0–1. */
   private shake = 0;
@@ -113,7 +116,8 @@ export class Stage {
     const { look, scare, lifelike } = this.tone;
     const { doors, shaft, line, lineGlow, lamps } = this.hotel;
 
-    this.aim(between(this.frames.wide, this.frames.close, run ? closeness(run) : 0));
+    this.frame = between(this.frames.wide, this.frames.close, run ? closeness(run) : 0);
+    this.aim(this.frame);
     const riding = run?.phase === 'riding';
     const doorOpen = run?.doorOpen ?? 0;
 
@@ -174,9 +178,8 @@ export class Stage {
       // A little light on the face at the glass, from just below it.
       this.scareLight.position.set(this.atWindow, 1.15, -0.13);
       this.scareLight.intensity = lifelike ? 0.16 : 0.1;
-    } else {
-      this.scareLight.position.set(0, EYE_HEIGHT - 0.55, this.eyeZ - 0.1);
-      if (run?.phase !== 'caught' && run?.phase !== 'over') this.scareLight.intensity = 0;
+    } else if (run?.phase !== 'caught' && run?.phase !== 'over') {
+      this.scareLight.intensity = 0;
     }
     this.camera.position.set(0, EYE_HEIGHT, this.eyeZ);
     if (!this.calm) {
@@ -195,7 +198,7 @@ export class Stage {
     const distance = run.distanceTo(w);
 
     if (run.caughtBy === w) {
-      const { x, ahead } = intruding(w, run.clock, run.cutoff);
+      const { x, ahead } = intruding(w, run.clock);
       if (run.phase === 'intruded') {
         root.position.set(x, 0, -ahead);
         figure.pose({ stride: -ahead, moving: 1, time });
@@ -203,11 +206,15 @@ export class Stage {
       }
       const { blackout, gap } = this.tone.scare;
       // Straight at the operator, its face ending up right in front of theirs.
-      const t = run.phase === 'over' ? 1 : clamp((run.phaseTime - blackout) / (blackout ? 0.18 : T.caughtTime * 0.55), 0, 1);
+      const t = run.phase === 'over' ? 1 : clamp((run.phaseTime - blackout) / LUNGE_TIME, 0, 1);
+      // Already at a run, so there's no pause before it moves.
+      const rush = t * (0.5 + 0.5 * t);
       const { height, depth } = figure.face;
-      root.position.set(0, (EYE_HEIGHT - height) * t * t, lerp(-ahead, this.eyeZ - gap - depth, t * t));
+      const end = faceToFace(this.frame, this.frames.wide, gap);
+      root.position.set(0, (end.height - height) * rush, lerp(-ahead, this.eyeZ - end.distance - depth, rush));
       root.position.x = x * (1 - t);
       figure.pose({ stride: root.position.z * 2, moving: 1 - t, time, lunge: t });
+      this.scareLight.position.set(0, end.height - 0.55, this.eyeZ - end.distance + gap - 0.1);
       this.scareLight.intensity = (this.tone.lifelike ? 0.35 : 1.2) * t;
       return;
     }

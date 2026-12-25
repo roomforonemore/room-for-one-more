@@ -23,7 +23,7 @@ export function walkingDistance(run: Run, w: Walker): number | null {
   if (toLine > T.hallLength) return null;
   if (toLine > 0) return toLine + T.lineDistance;
   const since = run.clock - w.arriveAt;
-  if (run.caughtBy === w) return run.phase === 'intruded' ? intruding(w, run.clock, run.cutoff).ahead : null;
+  if (run.caughtBy === w) return run.phase === 'intruded' ? intruding(w, run.clock).ahead : null;
   if (!run.isAboard(w) || since >= T.boardTime) return null;
   return toDoorway(w, since);
 }

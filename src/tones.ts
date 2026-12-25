@@ -139,7 +139,7 @@ export const TONES = {
     species: ['faceless', 'crawler', 'widow'],
     disguiseFrom: 0.15,
     lifelike: true,
-    scare: { blackout: 0.28, gap: 0.3, shake: 0.06 },
+    scare: { blackout: 0.07, gap: 0.3, shake: 0.06 },
     taken: true,
     music: 'dread',
     note: 'Genuinely frightening, with loud, sudden jump scares. Best in the dark, with headphones.',

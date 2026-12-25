@@ -9,7 +9,7 @@ import { PleaDeck } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
 import { flicker, TONES } from '../src/tones.ts';
-import { close, EYE_HEIGHT, wide } from '../src/view/framing.ts';
+import { between, close, closeness, EYE_HEIGHT, faceToFace, wide } from '../src/view/framing.ts';
 import { gapingHead } from '../src/view/gape.ts';
 import { grinningHead } from '../src/view/smile.ts';
 import { boarding, intruding } from '../src/view/boarding.ts';
@@ -465,35 +465,32 @@ Deno.test('a gaping face starts out shut, opens most of a head deep, and keeps i
   }
 });
 
-Deno.test('a monster that crosses the line keeps coming before it strikes, and shutting the doors only shuts it in', () => {
+Deno.test('a monster that crosses the line speeds up into the scare, with no wait, even if the doors are closing', () => {
   for (let seed = 0; seed < 30; seed++) {
-    // Never pressed, or pressed at various points after it's too late.
-    for (const press of [Infinity, 0, 0.3, 0.8]) {
+    for (const press of [Infinity, 0, 0.2, 0.4]) {
       const run = new Run(10, LEVELS.normal, seeded(seed));
       while (run.phase !== 'intruded') run.update(STEP);
       const monster = run.caughtBy!;
       let time = 0;
       let last: number = T.lineDistance;
+      let pace = 0;
       for (; run.phase === 'intruded'; time += STEP) {
         if (run.phaseTime >= press && run.cutoff === Infinity) {
           assert.equal(run.pressClose(), true);
           assert.equal(run.pressClose(), false);
         }
-        const { x, ahead } = intruding(monster, run.clock, run.cutoff);
-        assert.ok(ahead <= last + 1e-9 && last - ahead < 0.08);
-        // Through the doorway before the gap gets too narrow.
-        if (Math.abs(ahead) < 0.15) assert.ok(Math.abs(x) + 0.2 < run.doorOpen * 0.8, `gap ${run.doorOpen}, at ${x}`);
-        last = ahead;
+        const { x, ahead } = intruding(monster, run.clock);
+        // Never slows down.
+        assert.ok(last - ahead >= pace - 1e-3 && last - ahead < 0.1);
+        [pace, last] = [last - ahead, ahead];
+        if (ahead < 0.15) assert.ok(Math.abs(x) + 0.2 < run.doorOpen * 0.8, `gap ${run.doorOpen}, at ${x}`);
         run.update(STEP);
       }
       assert.equal(run.ending as string | null, 'caught');
       assert.equal(run.strikes, 0);
-      if (press === Infinity) {
-        assert.ok(Math.abs(time - T.intrudeTime) < 0.03);
-        assert.ok(last > -0.01 && last < 0.6 && run.doorOpen === 1);
-      } else {
-        assert.ok(last < -0.5 && run.doorOpen === 0);
-      }
+      // The same whenever the button was pressed, or if it wasn't.
+      assert.ok(Math.abs(time - T.intrudeTime) < 0.03);
+      assert.ok(last < 0.15);
     }
   }
 });
@@ -512,6 +509,26 @@ Deno.test('a big grin is part of the face: it stretches the jaw, and the teeth s
       const chin = Math.min(...skin.map(([, y]) => y));
       assert.ok(Math.min(...enamel.map(([, y]) => y)) > chin + 0.02);
       if (amount === 1) assert.ok(chin < -0.2, `chin at ${chin}`);
+    }
+  }
+});
+
+Deno.test('a monster that gets in only ever looks bigger, on phones too, whether or not the button is pressed', () => {
+  for (const [width, height] of [[390, 664], [390, 844], [1440, 900]] as const) {
+    const [far, near] = [wide(width, height), close(width, height)];
+    for (const press of [Infinity, 0, 0.2]) {
+      const run = new Run(10, LEVELS.normal, seeded(2));
+      while (run.phase !== 'intruded') run.update(STEP);
+      let last = 0;
+      for (; run.phase === 'intruded'; run.update(STEP)) {
+        if (run.phaseTime >= press) run.pressClose();
+        const { halfHeight, eyeZ } = between(far, near, closeness(run));
+        const size = 1 / (halfHeight * (intruding(run.caughtBy!, run.clock).ahead + eyeZ));
+        assert.ok(size >= last);
+        last = size;
+      }
+      const frame = between(far, near, closeness(run));
+      assert.ok(1 / (frame.halfHeight * faceToFace(frame, far, 0.5).distance) > last);
     }
   }
 });

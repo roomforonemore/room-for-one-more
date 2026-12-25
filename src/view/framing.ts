@@ -55,19 +55,30 @@ export function between(a: Frame, b: Frame, t: number): Frame {
   return { eyeZ: mix(a.eyeZ, b.eyeZ), halfHeight: mix(a.halfHeight, b.halfHeight), horizon: mix(a.horizon, b.horizon) };
 }
 
-/** 0 = wide, 1 = close: in as the doors open, out as they shut, and out fast for a scare. */
-export function closeness({ phase, phaseTime, clock, cutoff }: Pick<Run, 'phase' | 'phaseTime' | 'clock' | 'cutoff'>): number {
-  const unpressed = 1 - ease(clamp((clock - cutoff) / T.closeTime, 0, 1));
+/**
+ * 0 = wide, 1 = close: in as the doors open, and out as they shut. Once a monster is in, it holds, even if the doors
+ * are closing. Pulling back while something rushes in would cancel it out, and it would seem to hesitate.
+ */
+export function closeness({ phase, phaseTime, clock, cutoff, ending }: Pick<Run, 'phase' | 'phaseTime' | 'clock' | 'cutoff' | 'ending'>): number {
   switch (phase) {
     case 'opening':
       return ease(clamp(phaseTime / T.openTime, 0, 1));
     case 'open':
     case 'closing':
+      return 1 - ease(clamp((clock - cutoff) / T.closeTime, 0, 1));
     case 'intruded':
-      return unpressed;
     case 'caught':
-      return unpressed * (1 - ease(clamp(phaseTime / 0.2, 0, 1)));
+      return 1;
+    case 'over':
+      return ending === 'caught' ? 1 : 0;
     default:
       return 0;
   }
+}
+
+/** How far from the camera, and how high, a face has to be to fill this frame the way it would the wide one at `distance`. */
+export function faceToFace(frame: Frame, usual: Frame, distance: number): { distance: number; height: number } {
+  const away = (distance * usual.halfHeight) / frame.halfHeight;
+  // Eye level isn't always halfway down the screen, but the face should be.
+  return { distance: away, height: EYE_HEIGHT - (1 - 2 * frame.horizon) * frame.halfHeight * away };
 }

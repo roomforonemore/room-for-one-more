@@ -35,10 +35,8 @@ export const TUNING = {
   chargeRange: 6,
   /** Long enough to read what the people left behind have to say. */
   strikePause: 2.0,
-  /** How long a monster that crosses the line keeps coming before it strikes. */
-  intrudeTime: 0.85,
-  /** If the button is pressed in that time, the doors shut behind it, and there's this long alone together first. */
-  trappedTime: 0.4,
+  /** From a monster crossing the line to the jump scare, whether or not the doors are closing. It speeds up all the way. */
+  intrudeTime: 0.45,
   caughtTime: 1.1,
   maxStrikes: 3,
 

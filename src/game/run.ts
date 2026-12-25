@@ -129,7 +129,7 @@ export class Run {
         break;
       }
       case 'intruded':
-        if (this.cutoff === Infinity ? this.phaseTime >= T.intrudeTime : this.clock - this.cutoff >= T.closeTime + T.trappedTime) {
+        if (this.phaseTime >= T.intrudeTime) {
           this.ending = 'caught';
           this.enter('caught');
         }
