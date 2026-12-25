@@ -6,7 +6,7 @@ import { TUNING as T } from '../game/tuning.ts';
 import { flicker, TONES, type Tone, type ToneName } from '../tones.ts';
 import { castFloor, COSTUMES, FLAWS, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
-import { boarding, DOOR } from './boarding.ts';
+import { boarding, DOOR, intruding } from './boarding.ts';
 import { between, close, closeness, EYE_HEIGHT, isTall, wide, type Frame } from './framing.ts';
 import { Hotel, SHAFT } from './hotel.ts';
 import { impact, shutOut } from './shutout.ts';
@@ -195,12 +195,18 @@ export class Stage {
     const distance = run.distanceTo(w);
 
     if (run.caughtBy === w) {
+      const { x, ahead } = intruding(w, run.clock, run.cutoff);
+      if (run.phase === 'intruded') {
+        root.position.set(x, 0, -ahead);
+        figure.pose({ stride: -ahead, moving: 1, time });
+        return;
+      }
       const { blackout, gap } = this.tone.scare;
       // Straight at the operator, its face ending up right in front of theirs.
       const t = run.phase === 'over' ? 1 : clamp((run.phaseTime - blackout) / (blackout ? 0.18 : T.caughtTime * 0.55), 0, 1);
       const { height, depth } = figure.face;
-      root.position.set(0, (EYE_HEIGHT - height) * t * t, lerp(-T.lineDistance, this.eyeZ - gap - depth, t * t));
-      root.position.x = w.lane * (1 - t);
+      root.position.set(0, (EYE_HEIGHT - height) * t * t, lerp(-ahead, this.eyeZ - gap - depth, t * t));
+      root.position.x = x * (1 - t);
       figure.pose({ stride: root.position.z * 2, moving: 1 - t, time, lunge: t });
       this.scareLight.intensity = (this.tone.lifelike ? 0.35 : 1.2) * t;
       return;

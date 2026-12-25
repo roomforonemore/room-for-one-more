@@ -1,3 +1,4 @@
+import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
 import { DOOR } from './boarding.ts';
 
@@ -55,16 +56,17 @@ export function between(a: Frame, b: Frame, t: number): Frame {
 }
 
 /** 0 = wide, 1 = close: in as the doors open, out as they shut, and out fast for a scare. */
-export function closeness({ phase, phaseTime }: { phase: string; phaseTime: number }): number {
+export function closeness({ phase, phaseTime, clock, cutoff }: Pick<Run, 'phase' | 'phaseTime' | 'clock' | 'cutoff'>): number {
+  const unpressed = 1 - ease(clamp((clock - cutoff) / T.closeTime, 0, 1));
   switch (phase) {
     case 'opening':
       return ease(clamp(phaseTime / T.openTime, 0, 1));
     case 'open':
-      return 1;
     case 'closing':
-      return 1 - ease(clamp(phaseTime / T.closeTime, 0, 1));
+    case 'intruded':
+      return unpressed;
     case 'caught':
-      return 1 - ease(clamp(phaseTime / 0.2, 0, 1));
+      return unpressed * (1 - ease(clamp(phaseTime / 0.2, 0, 1)));
     default:
       return 0;
   }

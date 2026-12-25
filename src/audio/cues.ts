@@ -1,7 +1,7 @@
 import { distanceAt, type Walker } from '../game/floor.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
-import { toDoorway } from '../view/boarding.ts';
+import { intruding, toDoorway } from '../view/boarding.ts';
 
 /** Monsters closer to the line than this sour the music. Meters. */
 const THREAT_RANGE = 7;
@@ -10,7 +10,7 @@ const STRIDE = 4.2;
 
 /** 0 = nothing near, 1 = a monster is at the line. */
 export function threat(run: Run): number {
-  if (run.phase !== 'open' && run.phase !== 'closing') return 0;
+  if (run.phase !== 'open' && run.phase !== 'intruded' && run.phase !== 'closing') return 0;
   const nearest = Math.min(
     ...run.floor.walkers.filter((w) => w.kind === 'monster').map((w) => Math.max(0, distanceAt(w, run.clock))),
   );
@@ -23,6 +23,7 @@ export function walkingDistance(run: Run, w: Walker): number | null {
   if (toLine > T.hallLength) return null;
   if (toLine > 0) return toLine + T.lineDistance;
   const since = run.clock - w.arriveAt;
+  if (run.caughtBy === w) return run.phase === 'intruded' ? intruding(w, run.clock, run.cutoff).ahead : null;
   if (!run.isAboard(w) || since >= T.boardTime) return null;
   return toDoorway(w, since);
 }

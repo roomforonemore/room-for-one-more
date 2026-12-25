@@ -11,7 +11,7 @@ import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
 import { flicker, TONES } from '../src/tones.ts';
 import { close, EYE_HEIGHT, wide } from '../src/view/framing.ts';
 import { gapingHead } from '../src/view/gape.ts';
-import { boarding } from '../src/view/boarding.ts';
+import { boarding, intruding } from '../src/view/boarding.ts';
 import { blows, shutOut } from '../src/view/shutout.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
 import { createFigure } from '../src/view/figure.ts';
@@ -166,7 +166,7 @@ Deno.test('threat builds to its peak as a monster reaches the line, and only the
   let last = 0;
   assert.equal(threat(run), 0);
   while (run.phase !== 'caught') {
-    if (run.phase === 'open') {
+    if (run.phase === 'open' || run.phase === 'intruded') {
       assert.ok(threat(run) >= last);
       last = threat(run);
     }
@@ -455,6 +455,39 @@ Deno.test('a gaping face starts out shut, opens most of a head deep, and keeps i
     for (let t = 0; t < 28; t++) {
       const ys = Array.from({ length: each }, (_, i) => p.getY(t * each + i) + m.getY(t * each + i));
       assert.ok(Math.max(...ys) - Math.min(...ys) < 0.012);
+    }
+  }
+});
+
+Deno.test('a monster that crosses the line keeps coming before it strikes, and shutting the doors only shuts it in', () => {
+  for (let seed = 0; seed < 30; seed++) {
+    // Never pressed, or pressed at various points after it's too late.
+    for (const press of [Infinity, 0, 0.3, 0.8]) {
+      const run = new Run(10, LEVELS.normal, seeded(seed));
+      while (run.phase !== 'intruded') run.update(STEP);
+      const monster = run.caughtBy!;
+      let time = 0;
+      let last: number = T.lineDistance;
+      for (; run.phase === 'intruded'; time += STEP) {
+        if (run.phaseTime >= press && run.cutoff === Infinity) {
+          assert.equal(run.pressClose(), true);
+          assert.equal(run.pressClose(), false);
+        }
+        const { x, ahead } = intruding(monster, run.clock, run.cutoff);
+        assert.ok(ahead <= last + 1e-9 && last - ahead < 0.08);
+        // Through the doorway before the gap gets too narrow.
+        if (Math.abs(ahead) < 0.15) assert.ok(Math.abs(x) + 0.2 < run.doorOpen * 0.8, `gap ${run.doorOpen}, at ${x}`);
+        last = ahead;
+        run.update(STEP);
+      }
+      assert.equal(run.ending as string | null, 'caught');
+      assert.equal(run.strikes, 0);
+      if (press === Infinity) {
+        assert.ok(Math.abs(time - T.intrudeTime) < 0.03);
+        assert.ok(last > -0.01 && last < 0.6 && run.doorOpen === 1);
+      } else {
+        assert.ok(last < -0.5 && run.doorOpen === 0);
+      }
     }
   }
 });

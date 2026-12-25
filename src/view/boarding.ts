@@ -54,3 +54,23 @@ export function boarding(w: Walker, clock: number, cutoff: number): { x: number;
     moving: 1 - ease(clamp((t - 0.6) / 0.4, 0, 1)),
   };
 }
+
+/** How far into the car a monster gets before the doors shut behind it, and how long it takes once they start to. */
+const INSIDE = 0.6;
+const SLIP_TIME = 0.65;
+
+/**
+ * Where a monster is once it's past the line: `ahead` is meters to the doorway, negative inside the car. It keeps its
+ * own pace, slowing only if it would come through the doors before it's time to strike, and veers toward you.
+ * If the button is pressed, at `cutoff`, it slips in through the closing doors.
+ */
+export function intruding(w: Walker, clock: number, cutoff: number): { x: number; ahead: number } {
+  const t = clamp((Math.min(clock, cutoff) - w.arriveAt) / T.intrudeTime, 0, 1);
+  const covered = Math.min(T.lineDistance, w.speed * T.intrudeTime);
+  const slowing = clamp((w.speed * T.intrudeTime) / covered, 1, 3);
+  const x = w.lane * (1 - 0.7 * ease(t));
+  const ahead = T.lineDistance - covered * (1 - (1 - t) ** slowing);
+  if (clock <= cutoff) return { x, ahead };
+  const slip = 1 - (1 - clamp((clock - cutoff) / SLIP_TIME, 0, 1)) ** 1.6;
+  return { x: x + (w.lane * 0.1 - x) * slip, ahead: ahead - (ahead + INSIDE) * slip };
+}

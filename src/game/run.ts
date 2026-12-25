@@ -7,6 +7,7 @@ export type Phase =
   | 'open'
   | 'closing'
   | 'closed'
+  | 'intruded'
   | 'caught'
   | 'over';
 
@@ -42,6 +43,11 @@ export class Run {
 
   /** The game's only control. Returns whether the press did anything. */
   pressClose(): boolean {
+    // Too late to keep out a monster that's past the line, but the doors still work.
+    if (this.phase === 'intruded' && this.cutoff === Infinity) {
+      this.cutoff = this.clock;
+      return true;
+    }
     if (this.phase !== 'open') return false;
     this.cutoff = this.clock;
     this.enter('closing');
@@ -56,13 +62,19 @@ export class Run {
       case 'open':
         return 1;
       case 'closing':
-        return Math.max(0, 1 - this.phaseTime / T.closeTime);
+      case 'intruded':
       case 'caught':
+        return this.openness;
       case 'over':
-        return this.ending === 'caught' ? 1 : 0;
+        return this.ending === 'caught' ? this.openness : 0;
       default:
         return 0;
     }
+  }
+
+  /** How open the doors are, going by when the button was pressed. */
+  private get openness(): number {
+    return Math.min(1, Math.max(0, 1 - (this.clock - this.cutoff) / T.closeTime));
   }
 
   /** People shut out on this floor: 0 until the button is pressed. */
@@ -112,11 +124,16 @@ export class Run {
         const intruder = this.floor.walkers.find((w) => w.kind === 'monster' && this.isAboard(w));
         if (intruder) {
           this.caughtBy = intruder;
+          this.enter('intruded');
+        }
+        break;
+      }
+      case 'intruded':
+        if (this.cutoff === Infinity ? this.phaseTime >= T.intrudeTime : this.clock - this.cutoff >= T.closeTime + T.trappedTime) {
           this.ending = 'caught';
           this.enter('caught');
         }
         break;
-      }
       case 'closing':
         if (this.phaseTime >= T.closeTime) this.settleFloor();
         break;

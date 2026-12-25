@@ -113,6 +113,8 @@ class Mix {
   private nextBeatAt = 0;
   private nextBreathAt = 0;
   private taken = false;
+  /** Whether the doors have been heard shutting on a monster that's already in. */
+  private trapped = false;
   /** Blows on the doors heard so far, by whoever is landing them. */
   private struck = new Map<Walker, number>();
   /** Air moving through the hallway, in tones that have no music to fill the quiet. */
@@ -205,6 +207,7 @@ class Mix {
     if (run !== this.run) {
       this.run = run;
       this.phase = null;
+      this.trapped = false;
       this.step = 0;
     }
     if (run.phase !== this.phase) {
@@ -214,7 +217,7 @@ class Mix {
 
     const near = threat(run);
     const caught = run.ending === 'caught';
-    const listening = run.phase === 'open' || run.phase === 'closing';
+    const listening = run.phase === 'open' || run.phase === 'intruded' || run.phase === 'closing';
     const dreadful = this.mood.music === 'dread';
     this.ease(this.music.gain, caught ? 0 : listening ? 0.55 : 0.8, caught ? 0.02 : 0.3);
     this.ease(this.warp.offset, -40 * run.floor.darkness - 220 * near ** 2, 0.15);
@@ -233,6 +236,11 @@ class Mix {
     if (this.mood.taken && !this.taken && run.phase === 'closed' && run.leftBehind > 0 && run.phaseTime > TAKEN_AT) {
       this.taken = true;
       this.take();
+    }
+    if (run.phase === 'intruded' && run.cutoff !== Infinity && !this.trapped) {
+      this.trapped = true;
+      this.shutting();
+      this.thunk(T.closeTime);
     }
     this.playWalkers(run);
     this.playBlows(run);
@@ -256,12 +264,10 @@ class Mix {
         this.rumble(T.openTime);
         break;
       case 'closing':
-        this.hiss({ length: 0.03, gain: 0.5, freq: 2500 });
-        this.rumble(T.closeTime);
+        this.shutting();
         break;
       case 'closed':
-        this.tone({ freq: 95, to: 45, length: 0.25, gain: 0.7 });
-        this.hiss({ length: 0.12, gain: 0.35, freq: 500 });
+        this.thunk();
         if (run.leftBehind > 0) {
           for (const freq of [98, 104]) this.tone({ freq, length: 0.45, gain: 0.16, type: 'square', at: 0.1 });
         } else {
@@ -394,6 +400,17 @@ class Mix {
         this.growl(0.25 + 0.3 * strange, this.beside(w, distance));
       }
     }
+  }
+
+  /** The button, and the doors starting to move. */
+  private shutting(): void {
+    this.hiss({ length: 0.03, gain: 0.5, freq: 2500 });
+    this.rumble(T.closeTime);
+  }
+
+  private thunk(at = 0): void {
+    this.tone({ freq: 95, to: 45, length: 0.25, gain: 0.7, at });
+    this.hiss({ length: 0.12, gain: 0.35, freq: 500, at });
   }
 
   private playBlows(run: Run): void {

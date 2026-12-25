@@ -139,8 +139,8 @@ function updateHud(current: Run): void {
   setText(scoreLabel, `Score: ${current.score}`);
   setText(strikesLabel, '✕'.repeat(current.strikes) + '·'.repeat(T.maxStrikes - current.strikes));
   strikesLabel.ariaLabel = `${current.strikes} of ${T.maxStrikes} strikes`;
-  closeButton.classList.toggle('ready', phase === 'open');
-  closeButton.classList.toggle('pressed', phase === 'closing');
+  closeButton.classList.toggle('ready', phase === 'open' || (phase === 'intruded' && current.cutoff === Infinity));
+  closeButton.classList.toggle('pressed', phase === 'closing' || (phase === 'intruded' && current.cutoff !== Infinity));
   setText(
     message,
     phase === 'closed' && leftBehind > 0
