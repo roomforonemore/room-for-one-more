@@ -293,7 +293,7 @@ Deno.test('floating monsters skip about, but never near the line', () => {
     });
   }
   assert.ok(skipped > 500);
-  approach('eyes', 0.5, (_, { position }) => assert.equal(Math.hypot(position.x, position.z), 0));
+  approach('grin', 0.5, (_, { position }) => assert.equal(Math.hypot(position.x, position.z), 0));
 });
 
 Deno.test('a lolling neck starts straight, goes over once, and stays there', () => {

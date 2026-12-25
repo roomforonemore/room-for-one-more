@@ -162,18 +162,6 @@ function buildGuest({ look }: Walker, { costume, flaw }: Role): Build {
         build.spread = (spread) => smile.scale.set(1 + 0.4 * spread, 1 + 0.3 * spread, 1);
       }
       break;
-    case 'eyes':
-      for (const eye of guest.eyes) {
-        // Hollow, and pouring.
-        add(eye, 'ball', glow(0x050308), [0.064, 0.09, 0.03], [0, 0.005, 0.02]);
-        add(eye, 'ball', glow(0xff3a1c), [0.018, 0.018, 0.012], [0, 0, 0.046]);
-        for (const [x, length] of [[-0.035, 0.24], [0, 0.4], [0.034, 0.3]] as const) {
-          add(eye, 'box', glow(0xb30d18), [0.024, length, 0.012], [x, -0.045 - length / 2, 0.03]);
-          add(eye, 'ball', glow(0xb30d18), [0.019, 0.026, 0.012], [x, -0.045 - length, 0.031]);
-        }
-      }
-      add(guest.bones.torso, 'ball', glow(0xb30d18), [0.15, 0.13, 0.05], [0, 0.42, 0.15]);
-      break;
   }
   return build;
 }

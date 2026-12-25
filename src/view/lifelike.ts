@@ -100,7 +100,7 @@ function strip(key: string, path: (t: number) => [number, number], half: (t: num
   });
 }
 
-function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, eyes: 'living' | 'staring' | 'milky' | 'hollow' | 'none', mouth: Mouth): Face {
+function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, eyes: 'living' | 'staring' | 'milky' | 'none', mouth: Mouth): Face {
   const fangs = mouth === 'fangs';
   const gaping = mouth === 'gaping' ? gapingHead(kind) : null;
   const skull = group(into, [0, SKULL_LIFT, 0.012]);
@@ -118,13 +118,6 @@ function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, 
     if (eyes === 'none') continue;
     const socket = group(skull, [s * EYE.x, EYE.y, EYE.z]);
     const wet = (color: number) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
-    if (eyes === 'hollow') {
-      const pit = put(socket, ball(0.0225), wet(0x020101), [0, 0, -0.006]);
-      pit.scale.set(1, 1.12, 1);
-      // Embers, a long way in. These carry down the whole hallway.
-      put(socket, ball(0.0036), glow(0xff2412), [0, 0, 0.0155]);
-      continue;
-    }
     put(socket, ball(EYE.r), wet({ living: 0xa89d92, staring: 0xe4ded2, milky: 0xc9cdc2 }[eyes]));
     const iris = put(socket, ball(0.0073), wet(eyes === 'milky' ? 0xa3aba6 : [0x3a2414, 0x2c3a40, 0x33402a][Math.floor(noise(into.id) * 3)]!), [0, 0, 0.0086]);
     iris.scale.z = 0.76;
@@ -248,42 +241,6 @@ function grin(skull: THREE.Object3D): (spread: number) => void {
   put(smile, strip('lips', curve, (t) => 0.0285 * taper(t) + 0.003, 0.0115), skin(0x35090c), at);
   put(smile, strip('grin', curve, (t) => 0.0235 * taper(t) + 0.0008, 0.0145), material, at);
   return (spread) => smile.scale.set(1 + 0.38 * spread, 1 + 0.45 * spread, 1 + 0.2 * spread);
-}
-
-/** Blood pouring from the eyes, down the face, and into the front of the clothes. */
-function weep(skull: THREE.Object3D, torso: THREE.Object3D): void {
-  // Faintly lit from within, or it would look black at the dark end of the hallway.
-  const blood = (map: THREE.Texture | null = null) =>
-    new THREE.MeshPhysicalMaterial({ color: 0x4a0204, map, roughness: 0.34, clearcoat: 0.25, clearcoatRoughness: 0.4, emissive: 0x5a0104, emissiveIntensity: 0.3, side: THREE.DoubleSide });
-  for (const s of [-1, 1]) {
-    for (const [i, [x, length, width]] of ([[0.018, 0.075, 0.0045], [0.028, 0.118, 0.0085], [0.038, 0.1, 0.0065], [0.047, 0.06, 0.004]] as const).entries()) {
-      put(
-        skull,
-        strip(`stream:${s}:${i}`, (t) => [s * (x + 0.004 * Math.sin(t * 5 + i) - 0.006 * t), 0.006 - t * length], (t) => width * (0.75 + 0.35 * Math.sin(t * 9 + i * 2)) * (1 - t ** 6 * 0.6), 0.005 + i * 0.0004),
-        blood(),
-      );
-    }
-  }
-  const soaked = canvas('soaked', 512, (g, size) => {
-    g.clearRect(0, 0, size, size);
-    g.fillStyle = '#fff';
-    for (let i = 0; i < 34; i++) {
-      const spread = noise(i * 3.7) - 0.5;
-      const x = size * (0.5 + spread * 0.24);
-      const long = size * (0.2 + noise(i + 30) ** 2 * 0.78) * (1 - Math.abs(spread) * 1.1);
-      const w = 3 + noise(i + 60) * 7;
-      g.beginPath();
-      g.roundRect(x - w / 2, -20, w, long, w / 2);
-      g.fill();
-      g.beginPath();
-      g.arc(x, long - 24, w * 0.72, 0, Math.PI * 2);
-      g.fill();
-    }
-  }, true, THREE.ClampToEdgeWrapping);
-  const front = blood(soaked);
-  front.alphaTest = 0.5;
-  // Loose enough to lie over any of the costumes.
-  put(torso, form('bib', [[0.02, 0.19, 0.166], [0.2, 0.19, 0.165], [0.34, 0.205, 0.168], [0.43, 0.205, 0.152], [0.5, 0.15, 0.126], [0.545, 0.08, 0.088]], { around: 48 }), front);
 }
 
 // ---- Bodies ----
@@ -438,7 +395,7 @@ function hat(key: string, profile: readonly (readonly [number, number])[], mater
 }
 
 /** Dresses a person. */
-function dress(costume: Costume, look: number, eyes: 'living' | 'staring' | 'hollow', mouth: Mouth): Build & { face3d: Face } {
+function dress(costume: Costume, look: number, eyes: 'living' | 'staring', mouth: Mouth): Build & { face3d: Face } {
   const tone = SKIN[Math.floor(look * 997) % SKIN.length]!;
   const flesh = skin(tone);
   const faceSkin = skin(tone, { painted: true });
@@ -593,7 +550,7 @@ export function buildLifelike({ look, speed }: Walker, { costume, species, flaw 
 }
 
 function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
-  const { face3d, ...build } = dress(costume, look, flaw === 'eyes' ? 'hollow' : flaw === 'grin' ? 'staring' : 'living', flaw === 'jaw' ? 'gaping' : flaw ? 'fangs' : 'plain');
+  const { face3d, ...build } = dress(costume, look, flaw === 'grin' ? 'staring' : 'living', flaw === 'jaw' ? 'gaping' : flaw ? 'fangs' : 'plain');
   const scale = build.scale ?? 1;
   build.face = { height: (flaw === 'jaw' ? 1.4 : 1.53) * scale, depth: (flaw === 'jaw' ? 0.31 : 0.19) * scale };
   if (!flaw) return build;
@@ -611,7 +568,6 @@ function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
     build.twitch = 0.03;
   }
   if (flaw === 'grin') build.spread = grin(face3d.skull);
-  if (flaw === 'eyes') weep(face3d.skull, build.bones.torso);
   return build;
 }
 
