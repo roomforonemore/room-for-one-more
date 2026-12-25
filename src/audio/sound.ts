@@ -2,6 +2,7 @@ import type { Walker } from '../game/floor.ts';
 import type { Phase, Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
 import { TAKEN_AT, TONES, type Tone, type ToneName } from '../tones.ts';
+import { blows, isHeadbutt, shutOut } from '../view/shutout.ts';
 import { footfalls, threat, walkingDistance } from './cues.ts';
 import { CHORDS, frequency, MELODY, STEPS_PER_BAR } from './tune.ts';
 import { hush, speak } from './voice.ts';
@@ -112,6 +113,8 @@ class Mix {
   private nextBeatAt = 0;
   private nextBreathAt = 0;
   private taken = false;
+  /** Blows on the doors heard so far, by whoever is landing them. */
+  private struck = new Map<Walker, number>();
   /** Air moving through the hallway, in tones that have no music to fill the quiet. */
   private readonly wind = this.ctx.createGain();
   private nextStepAt = 0;
@@ -232,6 +235,7 @@ class Mix {
       this.take();
     }
     this.playWalkers(run);
+    this.playBlows(run);
     if (run.phase === 'riding' && this.ctx.currentTime > this.nextCreak) {
       this.creak();
       this.nextCreak = this.ctx.currentTime + 0.7 + Math.random() * 2.5;
@@ -242,6 +246,7 @@ class Mix {
     switch (run.phase) {
       case 'riding':
         this.taken = false;
+        this.struck.clear();
         this.steps.clear();
         this.growled.clear();
         break;
@@ -388,6 +393,40 @@ class Mix {
         this.growled.add(w);
         this.growl(0.25 + 0.3 * strange, this.beside(w, distance));
       }
+    }
+  }
+
+  private playBlows(run: Run): void {
+    // The car is pulling away.
+    if (run.cutoff === Infinity || run.phase === 'riding') return;
+    for (const w of run.floor.walkers) {
+      if (w.kind !== 'monster' || run.isAboard(w)) continue;
+      const { hit, x } = shutOut(run, w, this.mood.taken);
+      if (hit === null) continue;
+      const count = blows(hit);
+      const heard = this.struck.get(w) ?? 0;
+      if (count <= heard) continue;
+      this.struck.set(w, count);
+      this.blow(heard === 0 ? 1 : 0.6 + Math.random() * 0.25, x, isHeadbutt(count));
+      if (heard === 0) this.growl(0.7, this.beside(w, 0));
+    }
+  }
+
+  /** A body or a fist against metal doors, from the inside. A head is duller, with a crack in it. */
+  private blow(force: number, x: number, head: boolean): void {
+    const out = this.ctx.createStereoPanner();
+    out.pan.value = x;
+    out.connect(this.car);
+    this.tone({ freq: head ? 88 : 120, to: head ? 34 : 42, length: head ? 0.4 : 0.3, gain: 0.75 * force, attack: 0.002, out });
+    if (head) {
+      this.hiss({ length: 0.03, gain: 0.8 * force, freq: 1500, q: 1.5, out });
+      this.tone({ freq: 410, to: 180, length: 0.05, gain: 0.3 * force, type: 'triangle', out });
+    }
+    this.tone({ freq: 236, to: 190, length: 0.16, gain: 0.2 * force, type: 'triangle', out });
+    this.hiss({ length: 0.09, gain: 0.5 * force, freq: 700, out });
+    // The panes and the track, rattling after it.
+    for (const [at, freq] of [[0.03, 2900], [0.075, 2500], [0.13, 3200]] as const) {
+      this.hiss({ length: 0.05, gain: 0.14 * force, freq, q: 5, at, out });
     }
   }
 

@@ -24,6 +24,7 @@ import {
   SKULL,
   speckle,
 } from './sculpt.ts';
+import { pound } from './shutout.ts';
 
 /** Figures for the scary tone: human proportions, sculpted faces, and working knees and elbows. */
 
@@ -494,7 +495,7 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring' | 'hol
       const bag = group(b.elbows[1]!, [0, -0.36, 0]);
       put(bag, shared('bag', () => new THREE.BoxGeometry(0.09, 0.27, 0.4, 2, 2, 2)), new THREE.MeshStandardMaterial({ color: 0x2d1a10, roughness: 0.5 }), [0, -0.14, 0]);
       for (const z of [-0.1, 0.1]) put(bag, shared('clasp', () => new THREE.BoxGeometry(0.096, 0.03, 0.03)), brass, [0, -0.03, z]);
-      return b;
+      return { ...b, held: bag };
     }
     case 'kid': {
       const b = assemble({
@@ -568,8 +569,8 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring' | 'hol
       const wire = new THREE.MeshStandardMaterial({ color: 0x8c8371, metalness: 0.8, roughness: 0.3 });
       for (const s of [-1, 1]) put(b.face3d.skull, shared('rim', () => new THREE.TorusGeometry(0.019, 0.0014, 8, 28)), wire, [s * 0.031, 0.008, 0.086]);
       put(b.face3d.skull, shared('bridge', () => new THREE.CylinderGeometry(0.0013, 0.0013, 0.024, 6).rotateZ(Math.PI / 2)), wire, [0, 0.013, 0.09]);
-      put(b.elbows[1]!, form('handbag', [[-0.14, 0.05, 0.11], [-0.1, 0.055, 0.12], [0, 0.03, 0.09], [0.02, 0.01, 0.06]]), leather, [0, -0.42, 0]);
-      return b;
+      const held = put(b.elbows[1]!, form('handbag', [[-0.14, 0.05, 0.11], [-0.1, 0.055, 0.12], [0, 0.03, 0.09], [0.02, 0.01, 0.06]]), leather, [0, -0.42, 0]);
+      return { ...b, held };
     }
   }
 }
@@ -626,7 +627,7 @@ function buildHorror(species: NonNullable<Role['species']>, speed: number): Buil
       const face = buildFace(body.bones.head, 'blank', skin(0xa39b90, { clammy: true, painted: true }), 'none', true);
       face.skull.scale.multiply(new THREE.Vector3(1.02, 1, 1.05));
       body.bones.root.scale.set(0.96, 1.26, 0.96);
-      return { ...body, openMaw: face.open, jaw: 2.8, face: { height: 1.85, depth: 0.2 }, step: 0.8, headTilt: 0.3, twitch: 0.04, stutter: true };
+      return { ...body, openMaw: face.open, jaw: 2.8, face: { height: 1.85, depth: 0.2 }, armSpan: 1.12, step: 0.8, headTilt: 0.3, twitch: 0.04, stutter: true };
     }
     case 'widow': {
       const flesh = skin(0x8d958f, { clammy: true });
@@ -676,6 +677,7 @@ function buildHorror(species: NonNullable<Role['species']>, speed: number): Buil
         openMaw: face.open,
         jaw: 2.4,
         face: { height: 1.5, depth: 0.2 },
+        armSpan: 0.82,
         step: 0,
         glide: true,
         carry: [-0.1, -0.1],
@@ -763,7 +765,7 @@ function buildCrawler(speed: number): Build {
   const UP = new THREE.Vector3(0, 1, 0);
   const [from, to, along, bend, middle] = Array.from({ length: 5 }, () => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
 
-  const gait: Build['gait'] = ({ stride, moving, time, lunge }) => {
+  const gait: Build['gait'] = ({ stride, moving, time, lunge, hit }) => {
     const turn = (stride / cycle) * Math.PI * 2;
     const crawl = 1 - lunge;
     // The spine rolls, twists, and heaves with the steps.
@@ -791,6 +793,8 @@ function buildCrawler(speed: number): Build {
       to.x += limb.s * 0.07 * lift * crawl;
       if (limb.front && lunge) {
         middle.set(from.x + limb.s * 0.24, from.y + 0.12 + 0.04 * Math.sin(time * 27 + i), from.z + 0.72);
+        // Drawn back between blows on the glass.
+        if (hit !== null) middle.add(bend.set(0, 0.16, -0.3).multiplyScalar(1 - pound(hit, limb.s > 0 ? 1 : 0)));
         to.lerp(middle, lunge);
       }
 
@@ -831,6 +835,7 @@ function buildCrawler(speed: number): Build {
     jaw: 2.6,
     gape: 0.45,
     face: { height: 1.25, depth: -0.3 },
+    glass: 0.5,
     stoop: 1.35,
     rise: 0.85,
     twitch: 0.12,

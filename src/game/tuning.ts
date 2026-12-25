@@ -27,6 +27,10 @@ export const TUNING = {
   /** Extra speed for people who see the doors closing on them. Too late to help, but they try. */
   rushSpeed: 4,
   cleanPause: 0.5,
+  /** Longer when a monster is right behind the doors, to let it have its say. */
+  closeCall: 1.1,
+  /** How near the line a monster has to be at the press to reach the doors. Meters. */
+  chargeRange: 6,
   /** Long enough to read what the people left behind have to say. */
   strikePause: 2.0,
   caughtTime: 1.1,

@@ -10,6 +10,7 @@ import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
 import { flicker, TONES } from '../src/tones.ts';
 import { boarding } from '../src/view/boarding.ts';
+import { blows, shutOut } from '../src/view/shutout.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
 import { createFigure } from '../src/view/figure.ts';
 
@@ -331,4 +332,59 @@ Deno.test('people walk from the hallway to their spot without jumping, whenever 
       }
     }
   }
+});
+
+Deno.test('monsters shut out charge the doors, never come through them, and leave the pleading alone', () => {
+  let charged = 0;
+  for (const taken of [false, true]) {
+    for (const early of [false, true]) {
+      for (let seed = 0; seed < 60; seed++) {
+        const run = new Run(10, LEVELS.normal, seeded(seed));
+        const last = new Map<number, number>();
+        for (let t = 0; t < 60 && run.phase !== 'over'; t += STEP) {
+          if (run.phase === 'open' && (early ? run.clock > 1 : perfect(run))) run.pressClose();
+          run.update(STEP);
+          if (run.cutoff === Infinity || run.phase === 'caught') {
+            last.clear();
+            continue;
+          }
+          const out = run.floor.walkers.filter((w) => !run.isAboard(w));
+          const places = out.map((w) => ({ w, ...shutOut(run, w, taken) }));
+          for (const { w, ahead, hit } of places) {
+            assert.ok(ahead >= 0.62 - 1e-6, `${w.kind} at ${ahead}`);
+            const before = last.get(w.id);
+            // Dragging people off is meant to be sudden. Nothing else jumps.
+            if (before !== undefined && w.kind === 'monster') assert.ok(Math.abs(ahead - before) < 0.14, `jumped ${before} to ${ahead}`);
+            last.set(w.id, ahead);
+            if (hit === null) continue;
+            charged++;
+            assert.ok(run.doorOpen < 0.06, 'hits while the doors are open');
+          }
+          const pounding = places.filter((p) => p.hit !== null);
+          assert.equal(new Set(pounding.map((p) => Math.sign(p.x))).size, pounding.length);
+          const pleading = places.filter((p) => p.w.kind === 'person' && p.ahead < 0.8);
+          for (const p of pleading) assert.ok(pounding.every((m) => Math.abs(m.x - p.x) > 0.3));
+        }
+      }
+    }
+  }
+  assert.ok(charged > 1000);
+  assert.equal(blows(0), 1);
+});
+
+Deno.test('the car waits a little longer when something is at the doors', () => {
+  const wait = (seed: number, press: (run: Run) => boolean) => {
+    const run = new Run(10, LEVELS.normal, seeded(seed));
+    while (run.phase !== 'closed') {
+      if (run.phase === 'open' && press(run)) run.pressClose();
+      run.update(STEP);
+    }
+    let time = 0;
+    for (; run.phase === 'closed'; time += STEP) run.update(STEP);
+    return time;
+  };
+  // The first floor has nobody behind the people unless you dawdle.
+  assert.ok(Math.abs(wait(1, perfect) - T.cleanPause) < 0.05);
+  const dawdled = wait(1, (run) => run.floor.walkers.at(-1)!.arriveAt - run.clock < 0.3);
+  assert.ok(Math.abs(dawdled - T.closeCall) < 0.05);
 });

@@ -3,20 +3,17 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Floor, Walker } from '../game/floor.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
-import { flicker, TAKEN_AT, TONES, type Tone, type ToneName } from '../tones.ts';
+import { flicker, TONES, type Tone, type ToneName } from '../tones.ts';
 import { castFloor, COSTUMES, FLAWS, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 import { boarding, DOOR } from './boarding.ts';
 import { Hotel, SHAFT } from './hotel.ts';
+import { impact, shutOut } from './shutout.ts';
 
 /** The operator stands close to the doors, backing up only when the screen is too narrow to show them. */
 const EYE = { height: 1.5, near: 1.7, far: 2.7 };
 const FOV = 65;
 const MAX_FOV = 78;
-/** How sharply people are dragged off, in tones where that happens. */
-const TAKEN_PULL = 26;
-/** How close to the closing doors people and monsters get when shut out. */
-const SHUT_OUT_DISTANCE = 0.62;
 const LINE_COLOR = new THREE.Color(0xffb52e);
 const CROSSED_COLOR = new THREE.Color(0x7dffa0);
 
@@ -44,6 +41,10 @@ export class Stage {
   private shownFloor: Floor | null = null;
   private shownRun: Run | null = null;
   private eyeZ = EYE.near;
+  /** How hard the doors are being hit right now, 0–1. */
+  private shake = 0;
+  /** Where along the doors something is looking in, if anything is. */
+  private atWindow: number | null = null;
 
   constructor(canvas: HTMLCanvasElement, tone: ToneName) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -111,15 +112,11 @@ export class Stage {
     if (floor !== this.shownFloor) this.showFloor(floor);
     if (run && run !== this.shownRun) this.hotel.labelDial(run.shiftLength);
     this.shownRun = run;
-    const { look, scare } = this.tone;
+    const { look, scare, lifelike } = this.tone;
     const { doors, shaft, line, lineGlow, lamps } = this.hotel;
 
     const riding = run?.phase === 'riding';
     const doorOpen = run?.doorOpen ?? 0;
-    doors.forEach((door, i) => {
-      const side = i === 0 ? -1 : 1;
-      door.position.x = side * (DOOR.width / 4 + (doorOpen * DOOR.width) / 2);
-    });
 
     // The car goes down, so the shaft wall slides up past the glass: over the old floor, then off the new one.
     // With no old floor to leave (the menu and the first ride), it starts out covering the glass.
@@ -130,7 +127,17 @@ export class Stage {
     shaft.visible = !run || riding;
     shaft.position.y = leaving ? slide : Math.max(slide, SHAFT.clear - SHAFT.length);
 
+    this.shake = 0;
+    this.atWindow = null;
     if (run) run.floor.walkers.forEach((w, i) => this.placeFigure(run, w, this.figures[i]!, time));
+
+    // Blows from outside rattle the doors in their track, and force the seam open a crack.
+    const rattle = this.shake * Math.sin(time * 95);
+    doors.forEach((door, i) => {
+      const side = i === 0 ? -1 : 1;
+      door.position.x = side * (DOOR.width / 4 + (doorOpen * DOOR.width) / 2 + this.shake * 0.014);
+      door.position.z = DOOR.z + this.shake * 0.016 + rattle * 0.006;
+    });
 
     // The line flashes as each person makes it across.
     const sinceCrossing = run
@@ -164,9 +171,17 @@ export class Stage {
       this.hotel.pointDial(Math.max(1, number + between), run.shiftLength);
     }
 
-    this.scareLight.position.set(0, EYE.height - 0.55, this.eyeZ - 0.1);
+    if (this.atWindow !== null) {
+      // A little light on the face at the glass, from just below it.
+      this.scareLight.position.set(this.atWindow, 1.15, -0.13);
+      this.scareLight.intensity = lifelike ? 0.16 : 0.1;
+    } else {
+      this.scareLight.position.set(0, EYE.height - 0.55, this.eyeZ - 0.1);
+      if (run?.phase !== 'caught' && run?.phase !== 'over') this.scareLight.intensity = 0;
+    }
     this.camera.position.set(0, EYE.height, this.eyeZ);
     if (!this.calm) {
+      this.camera.position.y += rattle * 0.007;
       if (riding) this.camera.position.y += Math.sin(time * 23) * 0.004;
       if (run?.phase === 'caught' && !blackout) {
         this.camera.position.x += Math.sin(time * 61) * scare.shake;
@@ -200,27 +215,15 @@ export class Stage {
       return;
     }
 
-    let shown = distance + T.lineDistance;
-    let moving = 1;
-    let x = w.lane;
-    if (distance < 0) {
-      // Too late: slow to a stop at the doors, each behind a window, two to a row.
-      const place = w.id - run.floor.walkers.filter((other) => run.isAboard(other)).length;
-      const stop = SHUT_OUT_DISTANCE + Math.floor(place / 2) * 0.5;
-      const room = T.lineDistance - stop;
-      moving = Math.exp(distance / room);
-      shown = stop + room * moving;
-      x = lerp((Math.sign(w.lane) * DOOR.width) / 4, w.lane, moving ** 3);
-      if (this.tone.taken && w.kind === 'person' && run.phase !== 'closing') {
-        // Something has them.
-        const since = run.phase === 'closed' ? run.phaseTime - TAKEN_AT : 1;
-        if (since > 0) shown += TAKEN_PULL * since ** 2;
-      }
+    const { x, ahead, up, moving, hit } = shutOut(run, w, this.tone.taken, figure.glass);
+    if (hit !== null) {
+      this.shake = Math.max(this.shake, impact(hit));
+      this.atWindow = x;
     }
     root.visible = distance <= T.hallLength + 0.01;
-    root.position.set(x, 0, -shown);
+    root.position.set(x, up, -ahead);
     root.rotation.y = 0;
-    figure.pose({ stride: -shown, moving, time, plead: w.kind === 'person' ? 1 - moving : 0 });
+    figure.pose({ stride: -ahead, moving, time, plead: w.kind === 'person' ? 1 - moving : 0, hit });
   }
 
   /** Lines up one of every character in this tone, for `rehearse` to go through. */

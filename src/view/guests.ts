@@ -20,6 +20,8 @@ export interface Guest {
   step?: number;
   /** Moves things that aren't part of the body, like a balloon. */
   drift?: (time: number) => void;
+  /** Something in one hand, which can be let go of. */
+  held?: THREE.Object3D;
 }
 
 export interface GuestOptions {
@@ -96,9 +98,11 @@ export function dressGuest(costume: Costume, { look, skin: skinColor }: GuestOpt
       add(b.head, 'taper', felt, [0.18, 0.16, 0.18], [0, FACE_Y + 0.21, 0]);
       add(b.head, 'box', hair, [0.13, 0.03, 0.03], [0, FACE_Y - 0.068, R * 0.92]);
       const hand = -HUMAN.arm - 0.05;
-      add(b.arms[1]!, 'box', paint(0x7a4a22), [0.09, 0.24, 0.36], [0.02, hand - 0.14, 0]);
-      add(b.arms[1]!, 'box', gold, [0.095, 0.03, 0.05], [0.02, hand - 0.06, 0.1]);
-      return finish(b, { carry: [0, 0.6] });
+      const held = new THREE.Group();
+      b.arms[1]!.add(held);
+      add(held, 'box', paint(0x7a4a22), [0.09, 0.24, 0.36], [0.02, hand - 0.14, 0]);
+      add(held, 'box', gold, [0.095, 0.03, 0.05], [0.02, hand - 0.06, 0.1]);
+      return finish(b, { held, carry: [0, 0.6] });
     }
     case 'kid': {
       const stripe = paint(0xf1efe4);
@@ -151,9 +155,11 @@ export function dressGuest(costume: Costume, { look, skin: skinColor }: GuestOpt
         add(b.head, 'ring', gold, [0.055, 0.055, 0.05], [s * 0.068, FACE_Y + 0.03, R * 0.98]);
       }
       const hand = -HUMAN.arm - 0.04;
-      add(b.arms[1]!, 'box', paint(0x3e2a52), [0.09, 0.17, 0.26], [0.03, hand - 0.13, 0]);
-      add(b.arms[1]!, 'ring', gold, [0.06, 0.07, 0.06], [0.03, hand - 0.03, 0], [0, Math.PI / 2, 0]);
-      return finish(b, { scale: 0.9, step: 0.45, carry: [0, 0.7] });
+      const held = new THREE.Group();
+      b.arms[1]!.add(held);
+      add(held, 'box', paint(0x3e2a52), [0.09, 0.17, 0.26], [0.03, hand - 0.13, 0]);
+      add(held, 'ring', gold, [0.06, 0.07, 0.06], [0.03, hand - 0.03, 0], [0, Math.PI / 2, 0]);
+      return finish(b, { scale: 0.9, held, step: 0.45, carry: [0, 0.7] });
     }
   }
 }

@@ -5,6 +5,7 @@ import type { Role } from './cast.ts';
 import { dressGuest } from './guests.ts';
 import { buildLifelike } from './lifelike.ts';
 import { noise } from './sculpt.ts';
+import { butt, pound } from './shutout.ts';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const FACE_Y = HUMAN.face - HUMAN.neck;
@@ -19,12 +20,16 @@ export interface Pose {
   plead?: number;
   /** 0–1: a monster going for the operator. */
   lunge?: number;
+  /** Seconds since a monster hit the glass, once it has. */
+  hit?: number | null;
 }
 
 export interface Figure {
   root: THREE.Group;
   /** Where the face is, so a lunge can put it right in front of the camera. */
   face: { height: number; depth: number };
+  /** How far from the doors to stand while pounding on them, so nothing comes through. */
+  glass: number;
   pose(pose: Pose): void;
   dispose(): void;
 }
@@ -64,7 +69,7 @@ export interface Build {
   knees?: THREE.Object3D[];
   elbows?: THREE.Object3D[];
   /** Takes over the limbs entirely, for something that doesn't walk on two legs. */
-  gait?: (pose: Required<Pick<Pose, 'stride' | 'moving' | 'time' | 'lunge'>>) => void;
+  gait?: (pose: Required<Pick<Pose, 'stride' | 'moving' | 'time' | 'lunge' | 'hit'>>) => void;
   openMaw?: (open: number) => void;
   /** How far the maw opens in a lunge, where 1 is as wide as a real one goes. */
   jaw?: number;
@@ -75,6 +80,11 @@ export interface Build {
   /** Widens a grin, from 0 to 1, the closer it gets. */
   spread?: (amount: number) => void;
   drift?: (time: number) => void;
+  /** Something in one hand. Monsters drop it when they need both fists. */
+  held?: THREE.Object3D;
+  /** Shoulder to fingertip, in meters. Long arms have to be held steeper to stay outside the doors. */
+  armSpan?: number;
+  glass?: number;
 }
 
 export function createFigure(walker: Walker, role: Role, lifelike: boolean): Figure {
@@ -198,6 +208,8 @@ function buildMonster({ look }: Walker, { species, costume }: Role): Build {
       return {
         bones: b,
         face: { height: 1.96, depth: 0.34 },
+        armSpan: 1.25,
+        glass: 0.88,
         carry: [-0.35, -0.35],
         stoop: 0.3,
         lurch: 0.1,
@@ -235,6 +247,7 @@ function buildMonster({ look }: Walker, { species, costume }: Role): Build {
       return {
         bones: b,
         face: { height: 1.33, depth: 0.42 },
+        glass: 0.7,
         carry: [-0.5, -0.5],
         lurch: 0.16,
         twitch: 0.06,
@@ -261,6 +274,11 @@ function skip(time: number, seed: number, ahead: number): { x: number; z: number
   return { x: (noise(frame + seed) - 0.5) * 0.55 * room, z: (noise(frame + seed + 7000) - 0.5) * 1.3 * room };
 }
 
+/** Where a face looks best through the windows in the doors, in meters. */
+const EYE_LEVEL = 1.52;
+/** How far a body tips forward to headbutt something, in radians. */
+const BUTT = 0.26;
+
 function animate(walker: Walker, build: Build): Figure {
   const { root, legs, torso, arms, head } = build.bones;
   const { scale = 1, carry = [0, 0], stoop = 0, step: legSwing = 1, lurch = 0, twitch = 0, headTilt = 0, gape = 0, jaw = 1, hover = 0, rise = 0, reach = 0.35 } = build;
@@ -270,18 +288,27 @@ function animate(walker: Walker, build: Build): Figure {
   const phase = walker.look * 6;
   /** How far from the doors it was when first seen. */
   let start: number | undefined;
+  const face = build.face ?? { height: (HUMAN.face - 0.04) * scale, depth: 0.2 * scale };
+  // Far enough back that a head swung at the glass stops against it.
+  const glass = build.glass ?? 0.11 + face.depth + 0.8 * root.scale.y * Math.sin(stoop + 0.05 + BUTT);
   // The stage moves the outside; floating moves the inside.
   const stand = new THREE.Group();
   stand.add(root);
 
   return {
     root: stand,
-    face: build.face ?? { height: (HUMAN.face - 0.04) * scale, depth: 0.2 * scale },
-    pose({ stride: smoothStride, moving, time: smoothTime, plead = 0, lunge = 0 }) {
+    glass,
+    face,
+    pose({ stride: smoothStride, moving, time: smoothTime, plead = 0, lunge = 0, hit = null }) {
       const held = (value: number, every: number) => (build.stutter && !lunge ? Math.floor(value / every) * every : value);
       const stride = held(smoothStride, 0.2);
       const time = held(smoothTime, 0.13);
-      const lean = stoop * (1 - rise * lunge) + lunge * 0.1;
+      // Head first, now and then.
+      const knock = hit === null ? 0 : butt(hit);
+      const banging = hit === null ? 0 : Math.min(1, hit / 0.05 + 0.4);
+      // Something on all fours rears up to reach the windows, the way it does to lunge.
+      const rear = Math.max(lunge, build.gait ? banging * 0.92 : 0);
+      const lean = stoop * (1 - rise * rear) + lunge * 0.1 + (build.gait ? 0 : 0.05 * banging) + BUTT * knock;
       // One foot lands every PI of this; audio/cues.ts counts on the same number.
       const step = stride * 4.2 + phase;
       if (hover || build.glide) {
@@ -291,6 +318,8 @@ function animate(walker: Walker, build: Build): Figure {
       }
       const swing = hover ? 0 : Math.sin(step) * 0.5 * moving;
       root.position.y = hover * (1 - lunge) * (1 + 0.18 * Math.sin(smoothTime * 1.7));
+      // At the doors, duck or stretch to look in through the window. The doors hide what the feet are doing.
+      root.position.y += Math.min(0.4, Math.max(-0.7, EYE_LEVEL - face.height - root.position.y)) * banging;
       legs[0]!.rotation.x = swing * legSwing;
       legs[1]!.rotation.x = -swing * legSwing;
       if (hover) legs.forEach((leg, i) => (leg.rotation.x = (0.22 + 0.1 * Math.sin(smoothTime * 1.3 + i * 1.9)) * (1 - lunge)));
@@ -306,6 +335,11 @@ function animate(walker: Walker, build: Build): Figure {
         // Hands up on the glass, pounding out of time with each other.
         angle = lerp(angle, -2.95 + Math.sin(time * 11 + i * 2) * 0.2, plead);
         angle = lerp(angle, -1.75 + Math.sin(time * 26 + i) * 0.12, lunge);
+        if (hit !== null) {
+          // Fists on the glass, then drawn back overhead.
+          const touching = -Math.PI + Math.asin(Math.min(0.95, Math.max(0.1, glass - 0.2 - 0.6 * Math.sin(stoop)) / (build.armSpan ?? 0.68)));
+          angle = lerp(angle, lerp(-Math.PI - 0.12, touching, pound(hit, i === 0 ? 0 : 1)), banging);
+        }
         arm.rotation.x = angle;
         arm.rotation.z = side * lerp(0.09, 0.22, Math.max(plead, lunge));
       });
@@ -315,12 +349,12 @@ function animate(walker: Walker, build: Build): Figure {
       start ??= -smoothStride;
       const walked = 1 + smoothStride / start;
       const loll = build.loll ? (walker.look < 0.5 ? -1 : 1) * 1.87 * smoothstep(walked, 0.2, 0.5) : 0;
-      head.rotation.z = (headTilt + loll) * (1 - lunge) + jerk + Math.sin(time * 6 + phase) * 0.12 * plead;
-      head.rotation.x = -lean;
+      head.rotation.z = (headTilt + loll) * (1 - rear) + jerk + Math.sin(time * 6 + phase) * 0.12 * plead;
+      head.rotation.x = -lean + 0.45 * Math.max(0, knock);
       // A backward head comes around to look at you, once it's too late.
-      head.rotation.y = build.backward ? Math.PI * (1 - Math.min(1, lunge * 1.6)) : 0;
+      head.rotation.y = build.backward ? Math.PI * (1 - Math.min(1, Math.max(lunge, banging) * 1.6)) : 0;
 
-      build.gait?.({ stride: smoothStride, moving, time: smoothTime, lunge });
+      build.gait?.({ stride: smoothStride, moving, time: smoothTime, lunge: rear, hit });
       build.knees?.forEach((knee, i) => {
         // Bends as the leg comes forward.
         knee.rotation.x = hover ? 0.45 : moving * legSwing * (0.12 + 0.85 * Math.max(0, (i ? 1 : -1) * Math.cos(step)));
@@ -334,13 +368,14 @@ function animate(walker: Walker, build: Build): Figure {
       const near = lunge ? 1 : 1 - Math.min(1, Math.max(0, (-smoothStride - 2) / 9));
       build.spread?.(near + 0.4 * lunge);
       const hanging = build.unhinged ? lerp(jaw * 0.65, jaw * 0.88, near) : gape;
-      build.openMaw?.(Math.max(lunge * jaw, plead * (0.55 + 0.35 * Math.sin(time * 7 + phase)), hanging * (0.92 + 0.08 * Math.sin(time * 4 + phase))));
+      build.openMaw?.(Math.max(lunge * jaw, banging * Math.min(jaw, 1.7) * 0.85, plead * (0.55 + 0.35 * Math.sin(time * 7 + phase)), hanging * (0.92 + 0.08 * Math.sin(time * 4 + phase))));
       if (build.mouth && mouthRest) {
         build.mouth.scale.set(lerp(mouthRest.x, 0.045, plead), lerp(mouthRest.y, 0.06, plead), mouthRest.z);
       }
       for (const eye of build.eyes ?? []) eye.scale.setScalar(1 + 0.35 * plead + 0.5 * lunge);
+      if (build.held) build.held.visible = hit === null;
       build.drift?.(smoothTime);
-      build.onLunge?.(lunge);
+      build.onLunge?.(Math.max(lunge, banging * 0.6));
     },
     dispose: () => disposeMaterials(root),
   };

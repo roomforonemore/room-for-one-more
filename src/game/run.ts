@@ -77,6 +77,11 @@ export class Run {
     return distanceAt(w, this.clock) - rushing * T.rushSpeed;
   }
 
+  /** Whether a monster is near enough, once the button is pressed, to get to the doors before the car leaves. */
+  isClose(w: Walker): boolean {
+    return w.kind === 'monster' && distanceAt(w, this.cutoff) < T.chargeRange;
+  }
+
   /** Past the line in time, so in the car or hurrying into it. */
   isAboard(w: Walker): boolean {
     return w.arriveAt <= this.clock && w.arriveAt <= this.cutoff;
@@ -116,7 +121,7 @@ export class Run {
         if (this.phaseTime >= T.closeTime) this.settleFloor();
         break;
       case 'closed':
-        if (this.phaseTime >= (this.leftBehind > 0 ? T.strikePause : T.cleanPause)) {
+        if (this.phaseTime >= this.pause) {
           if (this.strikes >= T.maxStrikes) {
             this.ending = 'fired';
             this.enter('over');
@@ -132,6 +137,12 @@ export class Run {
         if (this.phaseTime >= T.caughtTime) this.enter('over');
         break;
     }
+  }
+
+  /** How long the car waits after the doors shut. */
+  private get pause(): number {
+    if (this.leftBehind > 0) return T.strikePause;
+    return this.floor.walkers.some((w) => this.isClose(w)) ? T.closeCall : T.cleanPause;
   }
 
   private nextFloor(): void {
