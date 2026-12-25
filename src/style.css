@@ -143,11 +143,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: safe center;
   gap: 14px;
   text-align: center;
   background: #0b0b0dcc;
 }
+/* Centers the menu. Safari first places `justify-content: safe center` too low, then jumps when the start button is enabled. */
+#menu::before, #menu::after { content: ''; margin-block: auto; }
 #menu h1 { margin: 0; font-size: clamp(2rem, 8vw, 3.5rem); line-height: 1.1; }
 .note { max-width: 38ch; min-height: 2.6em; margin-top: -8px; font-size: 0.95rem; color: #ccc; }
 #summary { max-width: 34ch; }
