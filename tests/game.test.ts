@@ -393,7 +393,7 @@ Deno.test('the car waits a little longer when something is at the doors', () => 
   assert.ok(Math.abs(wait(false, dawdle) - T.cleanPause) < 0.05);
 });
 
-Deno.test('monsters go for the doors on about half of all floors', () => {
+Deno.test('monsters go for the doors as often as intended', () => {
   let floors = 0;
   let pounding = 0;
   eachFloor((floor) => {
