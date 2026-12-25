@@ -122,12 +122,22 @@ function onSkull(x: number, y: number, z: number, jaw: number): THREE.Vector3 {
   return p;
 }
 
+/**
+ * How far a point on the face moves when the lower half is drawn out long: nothing above the eyes, all the way at
+ * the chin. Anything laid over the face uses it too, so it stays on the skin.
+ */
+export function drawnOut(y: number, z: number): { y: number; z: number } {
+  const pull = smoothstep(-y, -0.012, 0.105) * smoothstep(z / SKULL.z, -0.25, 0.3);
+  return { y: -0.13 * pull, z: 0.045 * pull };
+}
+
 /** How finely heads are divided. */
 export const HEAD_GRID = { columns: 92, rows: 104 };
 
 /**
  * A sculpted head with painted-on brows, lips, and shadows. The first morph target drops the jaw into a scream,
- * and past 1 it goes further than a jaw should. The second tears the mouth open to the cheeks.
+ * and past 1 it goes further than a jaw should. The second tears the mouth open to the cheeks,
+ * and the third draws the lower half of the face out long.
  */
 export function head(kind: FaceKind): THREE.BufferGeometry {
   return shared(`head:${kind}`, () => {
@@ -140,6 +150,7 @@ export function head(kind: FaceKind): THREE.BufferGeometry {
     const uvs: number[] = [];
     const scream: number[] = [];
     const split: number[] = [];
+    const long: number[] = [];
     eachPoint(columns, rows, (x, y, z) => {
       const p = onSkull(x, y, z, jaw);
       const front = smoothstep(z, 0, 0.5);
@@ -186,6 +197,8 @@ export function head(kind: FaceKind): THREE.BufferGeometry {
       // The same hole, torn out to the cheeks.
       const wide = front * Math.exp(-((ax / 0.04) ** 4)) * smoothstep(-h, 0.049, 0.053) * (1 - smoothstep(-h, 0.057, 0.0635));
       split.push(0, -0.012 * below, -0.04 * wide);
+      const drawn = drawnOut(p.y, p.z);
+      long.push(0, drawn.y, drawn.z);
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -194,7 +207,7 @@ export function head(kind: FaceKind): THREE.BufferGeometry {
     g.setIndex(grid(columns, rows));
     g.computeVertexNormals();
     g.morphTargetsRelative = true;
-    g.morphAttributes.position = [new THREE.Float32BufferAttribute(scream, 3), new THREE.Float32BufferAttribute(split, 3)];
+    g.morphAttributes.position = [scream, split, long].map((offsets) => new THREE.Float32BufferAttribute(offsets, 3));
     return g;
   });
 }

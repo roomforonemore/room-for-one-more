@@ -2,8 +2,6 @@ import * as THREE from 'three';
 
 type Vec3 = [number, number, number];
 
-export const SMILE_ARC = Math.PI * 0.72;
-
 const SHAPES = {
   ball: new THREE.SphereGeometry(1, 14, 10),
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -12,8 +10,6 @@ const SHAPES = {
   taper: new THREE.CylinderGeometry(0.75, 1, 1, 12),
   cone: new THREE.ConeGeometry(1, 1, 8),
   ring: new THREE.TorusGeometry(1, 0.16, 6, 16),
-  /** A shallow arc, open at the top: a smile. */
-  smile: new THREE.TorusGeometry(1, 0.2, 6, 16, SMILE_ARC).rotateZ(-Math.PI / 2 - SMILE_ARC / 2),
 };
 
 export type Shape = keyof typeof SHAPES;
@@ -58,6 +54,8 @@ export interface Bones {
   /** Pivot at the shoulders. A negative x rotation raises an arm forward. */
   arms: THREE.Group[];
   head: THREE.Group;
+  /** The bare head itself, without the hair and features. */
+  skull?: THREE.Mesh;
 }
 
 export function bones(hip: number, hipWidth: number, shoulder: number, shoulderWidth: number, neck: number): Bones {
@@ -96,7 +94,7 @@ export function human({ skin, top, bottom, shoes, armLength = HUMAN.arm }: Outfi
     add(arm, 'ball', skin, [0.07, 0.085, 0.06], [0, -armLength - 0.04, 0]);
   }
   const r = HUMAN.headRadius;
-  add(b.head, 'ball', skin, [r * 0.92, r * 1.08, r * 0.95], [0, 0.2, 0]);
+  b.skull = add(b.head, 'ball', skin, [r * 0.92, r * 1.08, r * 0.95], [0, 0.2, 0]);
   return b;
 }
 

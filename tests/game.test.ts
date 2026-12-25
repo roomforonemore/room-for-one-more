@@ -14,7 +14,7 @@ import { gapingHead } from '../src/view/gape.ts';
 import { boarding, intruding } from '../src/view/boarding.ts';
 import { blows, shutOut } from '../src/view/shutout.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
-import { createFigure } from '../src/view/figure.ts';
+import { createFigure, LOLL } from '../src/view/figure.ts';
 
 const STEP = 1 / 120;
 
@@ -297,17 +297,22 @@ Deno.test('floating monsters skip about, but never near the line', () => {
 });
 
 Deno.test('a lolling neck starts straight, goes over once, and stays there', () => {
-  for (const look of [0.2, 0.8]) {
+  const angles: number[] = [];
+  for (let look = 0.01; look < 1; look += 0.02) {
     let last = 0;
     approach('neck', look, (ahead, inner) => {
       let head = 0;
-      inner.traverse((o) => (head = Math.max(head, Math.abs(o.rotation.z) > 1.6 && o.type === 'Group' ? Math.abs(o.rotation.z) : 0)));
+      inner.traverse((o) => (head = Math.max(head, Math.abs(o.rotation.z) > 0.5 && o.type === 'Group' ? Math.abs(o.rotation.z) : 0)));
       if (ahead > 10) assert.equal(head, 0);
       assert.ok(head >= last - 1e-9);
       last = head;
     });
-    assert.ok(last > Math.PI / 2);
+    angles.push((last * 180) / Math.PI);
   }
+  // Spread over the whole range, and never outside it.
+  const [least, most] = [Math.min(...angles), Math.max(...angles)];
+  assert.ok(least >= LOLL.least - 0.1 && least < LOLL.least + 4, `least ${least}`);
+  assert.ok(most <= LOLL.most + 0.1 && most > LOLL.most - 4, `most ${most}`);
 });
 
 Deno.test('people walk from the hallway to their spot without jumping, whenever the button is pressed', () => {

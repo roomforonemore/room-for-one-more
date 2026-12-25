@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Walker } from '../game/floor.ts';
-import { add, bones, disposeMaterials, glow, human, HUMAN, maw, paint, SMILE_ARC, type Bones } from './body.ts';
+import { add, bones, disposeMaterials, glow, human, HUMAN, maw, paint, type Bones } from './body.ts';
 import type { Role } from './cast.ts';
+import { crescent } from './crescent.ts';
 import { dressGuest } from './guests.ts';
 import { buildLifelike } from './lifelike.ts';
 import { noise } from './sculpt.ts';
@@ -115,7 +116,7 @@ function buildGuest({ look }: Walker, { costume, flaw }: Role): Build {
   if (!flaw) return build;
 
   const { head } = guest.bones;
-  if (flaw !== 'jaw') build.openMaw = maw(head, 0.16, 0.2, [0, FACE_Y - 0.06, 0.17], 7);
+  if (flaw !== 'jaw' && flaw !== 'grin') build.openMaw = maw(head, 0.16, 0.2, [0, FACE_Y - 0.06, 0.17], 7);
   build.lurch = 0.05;
   build.twitch = 0.1;
   switch (flaw) {
@@ -147,19 +148,22 @@ function buildGuest({ look }: Walker, { costume, flaw }: Role): Build {
     case 'grin':
       guest.mouth.visible = false;
       {
-        // Past the ears on both sides, and still going.
-        const smile = new THREE.Group();
-        smile.position.set(0, FACE_Y - 0.05, 0.16);
-        head.add(smile);
-        const RISE = 0.1;
-        add(smile, 'smile', glow(0x8a0f22), [0.21, 0.168, 0.126], [0, RISE - 0.012, 0]);
-        add(smile, 'smile', glow(0xfff6d8), [0.2, 0.16, 0.12], [0, RISE, 0.014]);
-        const TEETH = 13;
-        for (let i = 1; i < TEETH; i++) {
-          const a = -Math.PI / 2 + (i / TEETH - 0.5) * SMILE_ARC;
-          add(smile, 'box', glow(0x3a0610), [0.007, 0.072, 0.006], [Math.cos(a) * 0.2, RISE + Math.sin(a) * 0.16, 0.038], [0, 0, a + Math.PI / 2]);
-        }
-        build.spread = (spread) => smile.scale.set(1 + 0.4 * spread, 1 + 0.3 * spread, 1);
+        // Cheek to cheek, with far too many teeth.
+        const smile = crescent();
+        smile.root.position.y = FACE_Y - 0.062;
+        head.add(smile.root);
+        const skull = guest.bones.skull!;
+        const [tall, middle] = [skull.scale.y, skull.position.y];
+        const scale = build.scale ?? 1;
+        build.face = { height: 1.38 * scale, depth: 0.4 * scale };
+        build.spread = (spread) => {
+          // The head is drawn out downward, its top staying put, and the grin fills the new length.
+          const long = 0.1 + 0.6 * spread;
+          skull.scale.y = tall * (1 + long);
+          skull.position.y = middle - tall * long;
+          smile.lengthen(long);
+          smile.root.scale.x = 1 + 0.2 * spread;
+        };
       }
       break;
   }
@@ -275,6 +279,8 @@ function skip(time: number, seed: number, ahead: number): { x: number; z: number
 
 /** Where a face looks best through the windows in the doors, in meters. */
 const EYE_LEVEL = 1.52;
+/** How far a toppled head hangs over, in degrees. Each one lands somewhere in between. */
+export const LOLL = { least: 75, most: 99 };
 /** How far a body tips forward to headbutt something, in radians. */
 const BUTT = 0.26;
 
@@ -287,6 +293,7 @@ function animate(walker: Walker, build: Build): Figure {
   const phase = walker.look * 6;
   /** How far from the doors it was when first seen. */
   let start: number | undefined;
+  const hang = (walker.look < 0.5 ? -1 : 1) * THREE.MathUtils.degToRad(lerp(LOLL.least, LOLL.most, noise(walker.look * 53 + 5)));
   const face = build.face ?? { height: (HUMAN.face - 0.04) * scale, depth: 0.2 * scale };
   // Far enough back that a head swung at the glass stops against it.
   const glass = build.glass ?? 0.11 + face.depth + 0.8 * root.scale.y * Math.sin(stoop + 0.05 + BUTT);
@@ -344,10 +351,10 @@ function animate(walker: Walker, build: Build): Figure {
       });
 
       const jerk = Math.sign(Math.sin(time * 5 + phase)) * twitch;
-      // Upright for the first fifth of the walk, then over to 107 degrees by halfway.
+      // Upright for the first fifth of the walk, then all the way over by halfway.
       start ??= -smoothStride;
       const walked = 1 + smoothStride / start;
-      const loll = build.loll ? (walker.look < 0.5 ? -1 : 1) * 1.87 * smoothstep(walked, 0.2, 0.5) : 0;
+      const loll = build.loll ? hang * smoothstep(walked, 0.2, 0.5) : 0;
       head.rotation.z = (headTilt + loll) * (1 - rear) + jerk + Math.sin(time * 6 + phase) * 0.12 * plead;
       // Early enough in the walk to leave time to notice.
       const yawn = build.gapes ? smoothstep(walked, 0.05, 0.42) : 0;
