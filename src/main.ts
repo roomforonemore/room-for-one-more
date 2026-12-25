@@ -65,8 +65,11 @@ function setText(el: HTMLElement, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }
 
-function outOf(score: number, length: number): string {
-  return length === Infinity ? `${score}` : `${score} of ${length}`;
+/** A score in words: "7 of 10 floors with no one left behind". */
+function inWords(score: number, length: number): string {
+  const all = length === Infinity || score === length;
+  const floors = (all ? score : length) === 1 ? 'floor' : 'floors';
+  return `${all ? score : `${score} of ${length}`} ${floors} with no one left behind`;
 }
 
 const shift = (): Shift => ({ tone, level, length: shiftLength });
@@ -77,7 +80,7 @@ function showChoice(): void {
   toneNote.textContent = TONES[tone].note;
   levelNote.textContent = LEVEL_NOTES[level];
   const score = loadBest(shift());
-  best.textContent = score > 0 ? `Best: ${outOf(score, shiftLength)} clean floors` : '';
+  best.textContent = score > 0 ? `Best: ${inWords(score, shiftLength)}` : '';
 }
 
 function start(): void {
@@ -97,7 +100,7 @@ function finish(ended: Run): void {
 
   const perfect = ending === 'finished' && score === shiftLength;
   heading.textContent = TONES[tone].words[perfect ? 'perfect' : ending!];
-  const result = `${outOf(score, shiftLength)} clean floors.`;
+  const result = score > 0 ? `${inWords(score, shiftLength)}.` : '';
   summary.textContent = [
     ending === 'finished' ? result : `You made it down to ${floorName(floor.number, shiftLength).toLowerCase()}. ${result}`,
     record ? 'New best!' : '',
@@ -133,7 +136,7 @@ function updatePleas(current: Run): void {
 function updateHud(current: Run): void {
   const { phase, floor, leftBehind } = current;
   setText(floorLabel, floorName(floor.number, shiftLength));
-  setText(scoreLabel, `Clean: ${current.score}`);
+  setText(scoreLabel, `Score: ${current.score}`);
   setText(strikesLabel, '✕'.repeat(current.strikes) + '·'.repeat(T.maxStrikes - current.strikes));
   strikesLabel.ariaLabel = `${current.strikes} of ${T.maxStrikes} strikes`;
   closeButton.classList.toggle('ready', phase === 'open');

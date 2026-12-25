@@ -143,7 +143,7 @@ export const TONES = {
     taken: true,
     music: 'dread',
     note: 'Genuinely frightening, with loud, sudden jump scares. Best in the dark, with headphones.',
-    words: { caught: 'It got in', fired: 'You left them', finished: 'You made it out', perfect: 'Nobody was left behind' },
+    words: { caught: 'It got in', fired: 'You left them', finished: 'You made it out', perfect: 'Everyone made it out' },
     pleas: [
       'Nooooooo!',
       'Don’t leave me!',
