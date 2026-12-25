@@ -122,13 +122,16 @@ function onSkull(x: number, y: number, z: number, jaw: number): THREE.Vector3 {
   return p;
 }
 
+/** How finely heads are divided. */
+export const HEAD_GRID = { columns: 92, rows: 104 };
+
 /**
  * A sculpted head with painted-on brows, lips, and shadows. The first morph target drops the jaw into a scream,
  * and past 1 it goes further than a jaw should. The second tears the mouth open to the cheeks.
  */
 export function head(kind: FaceKind): THREE.BufferGeometry {
   return shared(`head:${kind}`, () => {
-    const [columns, rows] = [92, 104];
+    const { columns, rows } = HEAD_GRID;
     const jaw = kind === 'child' ? 1.15 : kind === 'gaunt' ? 1.25 : 1;
     const features = kind === 'blank' ? 0.35 : 1;
     const gaunt = kind === 'gaunt' ? 1 : kind === 'old' ? 0.7 : kind === 'blank' ? 0.9 : 0.15;
@@ -179,10 +182,10 @@ export function head(kind: FaceKind): THREE.BufferGeometry {
       // Below the mouth everything drops; the mouth itself folds inward to make a hole.
       const below = smoothstep(-h, 0.052, 0.063) * (1 - 0.55 * smoothstep(ax, 0.045, 0.075));
       const hole = front * Math.exp(-((ax / 0.0185) ** 4)) * smoothstep(-h, 0.049, 0.053) * (1 - smoothstep(-h, 0.057, 0.0635));
-      scream.push(-Math.sign(p.x) * 0.006 * below * smoothstep(ax, 0.01, 0.05), -0.034 * below, 0.0095 * below - 0.075 * hole);
+      scream.push(-Math.sign(p.x) * 0.006 * below * smoothstep(ax, 0.01, 0.05), -0.034 * below, 0.0095 * below - 0.045 * hole);
       // The same hole, torn out to the cheeks.
       const wide = front * Math.exp(-((ax / 0.04) ** 4)) * smoothstep(-h, 0.049, 0.053) * (1 - smoothstep(-h, 0.057, 0.0635));
-      split.push(0, -0.012 * below, -0.12 * wide);
+      split.push(0, -0.012 * below, -0.04 * wide);
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

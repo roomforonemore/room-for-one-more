@@ -77,6 +77,8 @@ export interface Build {
   gape?: number;
   /** The mouth is already open, and goes on opening the closer it gets. */
   unhinged?: boolean;
+  /** Shut at first, then opens as it walks up the hallway. */
+  gapes?: boolean;
   /** Widens a grin, from 0 to 1, the closer it gets. */
   spread?: (amount: number) => void;
   drift?: (time: number) => void;
@@ -359,7 +361,9 @@ function animate(walker: Walker, build: Build): Figure {
       const walked = 1 + smoothStride / start;
       const loll = build.loll ? (walker.look < 0.5 ? -1 : 1) * 1.87 * smoothstep(walked, 0.2, 0.5) : 0;
       head.rotation.z = (headTilt + loll) * (1 - rear) + jerk + Math.sin(time * 6 + phase) * 0.12 * plead;
-      head.rotation.x = -lean + 0.45 * Math.max(0, knock);
+      // Early enough in the walk to leave time to notice.
+      const yawn = build.gapes ? smoothstep(walked, 0.05, 0.42) : 0;
+      head.rotation.x = -lean - 0.16 * yawn + 0.45 * Math.max(0, knock);
       // A backward head comes around to look at you, once it's too late.
       head.rotation.y = build.backward ? Math.PI * (1 - Math.min(1, Math.max(lunge, banging) * 1.6)) : 0;
 
@@ -376,7 +380,7 @@ function animate(walker: Walker, build: Build): Figure {
       // Stride is minus the distance to the doors, for anyone still in the hallway.
       const near = lunge ? 1 : 1 - Math.min(1, Math.max(0, (-smoothStride - 2) / 9));
       build.spread?.(near + 0.4 * lunge);
-      const hanging = build.unhinged ? lerp(jaw * 0.65, jaw * 0.88, near) : gape;
+      const hanging = build.unhinged ? lerp(jaw * 0.65, jaw * 0.88, near) : Math.max(gape, yawn);
       build.openMaw?.(Math.max(lunge * jaw, banging * Math.min(jaw, 1.7) * 0.85, plead * (0.55 + 0.35 * Math.sin(time * 7 + phase)), hanging * (0.92 + 0.08 * Math.sin(time * 4 + phase))));
       if (build.mouth && mouthRest) {
         build.mouth.scale.set(lerp(mouthRest.x, 0.045, plead), lerp(mouthRest.y, 0.06, plead), mouthRest.z);

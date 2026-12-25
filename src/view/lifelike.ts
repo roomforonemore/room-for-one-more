@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Walker } from '../game/floor.ts';
 import { glow } from './body.ts';
+import { gapingHead } from './gape.ts';
 import type { Costume, Role } from './cast.ts';
 import type { Build } from './figure.ts';
 import {
@@ -63,12 +64,13 @@ const ball = (r: number) => shared(`ball:${r}`, () => new THREE.SphereGeometry(r
 
 // ---- Faces ----
 
+/** `gaping` opens the whole face. The others only drop the jaw. */
+type Mouth = 'plain' | 'fangs' | 'gaping';
+
 interface Face {
   skull: THREE.Group;
   /** 0 = shut, 1 = a scream, 2 = a jaw off its hinges. */
   open(amount: number): void;
-  /** Makes the mouth wider than the head, with a red-lit throat and bright teeth that show from a long way off. */
-  distend(): void;
 }
 
 /** Roughly how far forward the face is at a point, before the features. */
@@ -98,13 +100,16 @@ function strip(key: string, path: (t: number) => [number, number], half: (t: num
   });
 }
 
-function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, eyes: 'living' | 'staring' | 'milky' | 'hollow' | 'none', fangs: boolean): Face {
+function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, eyes: 'living' | 'staring' | 'milky' | 'hollow' | 'none', mouth: Mouth): Face {
+  const fangs = mouth === 'fangs';
+  const gaping = mouth === 'gaping' ? gapingHead(kind) : null;
   const skull = group(into, [0, SKULL_LIFT, 0.012]);
   skull.scale.setScalar(HEAD_SCALE);
-  const face = put(skull, headShape(kind), flesh);
+  const face = put(skull, gaping?.face ?? headShape(kind), flesh);
   // Only the head itself has painted-on color.
   const plain = (flesh as THREE.MeshPhysicalMaterial).clone();
   plain.vertexColors = false;
+  const lids: THREE.Mesh[] = [];
   for (const s of [-1, 1]) {
     if (kind !== 'blank') {
       const ear = put(skull, shared('ear', () => new THREE.SphereGeometry(1, 14, 12).scale(0.008, 0.029, 0.017)), plain, [s * 0.075, -0.004, -0.008], [0, s * 0.35, s * 0.12]);
@@ -127,12 +132,29 @@ function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, 
     const pupil = put(socket, ball(eyes === 'staring' ? 0.0022 : 0.0033), wet(eyes === 'milky' ? 0x6d7472 : 0x030202), [0, 0, 0.0127]);
     pupil.scale.z = 0.5;
     const lid = (length: number) => shared(`lid:${length}`, () => new THREE.SphereGeometry(EYE.r + 0.0012, 20, 10, 0, Math.PI * 2, 0, Math.PI * length));
-    put(socket, lid(0.4), plain, [0, 0, 0], [wide ? -0.12 : 0.06, 0, 0]);
-    put(socket, lid(0.36), plain, [0, 0, 0], [Math.PI + (wide ? 0.12 : 0.02), 0, 0]);
+    lids.push(put(socket, lid(0.4), plain, [0, 0, 0], [wide ? -0.12 : 0.06, 0, 0]), put(socket, lid(0.36), plain, [0, 0, 0], [Math.PI + (wide ? 0.12 : 0.02), 0, 0]));
+  }
+
+  if (gaping) {
+    const parts = [
+      face,
+      // Unlit, so there's a raw edge to the dark even at the far end of the hallway.
+      put(skull, gaping.gullet, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })),
+      put(skull, gaping.teeth, new THREE.MeshStandardMaterial({ color: 0xcabf9f, roughness: 0.35 })),
+      put(skull, gaping.tongue, new THREE.MeshStandardMaterial({ color: 0x4a1012, roughness: 0.62 })),
+    ];
+    const rest = lids.map((lid) => lid.rotation.x);
+    return {
+      skull,
+      open(amount) {
+        for (const part of parts) part.morphTargetInfluences![0] = amount;
+        // The eyelids are dragged apart with everything else.
+        lids.forEach((lid, i) => (lid.rotation.x = rest[i]! + (i % 2 ? 0.26 : -0.3) * Math.min(1, amount)));
+      },
+    };
   }
 
   // A flat, unlit dark reads as a deep hole, and unlike a real one it can't show the neck behind it.
-  let across = 1;
   const throat = put(skull, shared('throat', () => new THREE.CircleGeometry(1, 36)), new THREE.MeshBasicMaterial({
     map: canvas('throat', 128, (g, size) => {
       const depth = g.createRadialGradient(size / 2, size * 0.42, 0, size / 2, size / 2, size / 2);
@@ -165,25 +187,9 @@ function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, 
 
   return {
     skull,
-    distend() {
-      across = 1.75;
-      throat.material = new THREE.MeshBasicMaterial({
-        map: canvas('gullet', 256, (g, size) => {
-          const depth = g.createRadialGradient(size / 2, size * 0.45, 0, size / 2, size / 2, size / 2);
-          depth.addColorStop(0.3, '#050000');
-          depth.addColorStop(0.62, '#4a0305');
-          depth.addColorStop(0.88, '#b8100f');
-          depth.addColorStop(1, '#5c0808');
-          g.fillStyle = depth;
-          g.fillRect(0, 0, size, size);
-        }),
-      });
-      enamel.emissive.set(0xfff0c8);
-      enamel.emissiveIntensity = 0.55;
-    },
     open(amount) {
       // Past about 1.2, the corners go too.
-      const torn = Math.min(1 + 0.6 * smoothstep(amount, 3, 5), Math.max(0, (amount - 1.2) / 1.6));
+      const torn = Math.min(1, Math.max(0, (amount - 1.2) / 1.6));
       face.morphTargetInfluences![0] = amount;
       face.morphTargetInfluences![1] = torn;
       const shown = amount > 0.06;
@@ -192,11 +198,11 @@ function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, 
       throat.position.set(0, MOUTH.y - drop / 2, 0.066 + 0.0048 * amount);
       // Leans out at the bottom to follow the chin, clear of the chest.
       throat.rotation.x = -Math.atan2(0.0095 * amount, drop + 0.001);
-      throat.scale.set((0.0225 + 0.021 * torn) * across, 0.004 + drop * 0.56, 1);
+      throat.scale.set(0.0225 + 0.021 * torn, 0.004 + drop * 0.56, 1);
       rows[0]!.position.y = MOUTH.y + 0.002;
       rows[1]!.position.y = MOUTH.y - 0.003 - drop * 0.92;
       rows[1]!.position.z = 0.0088 * amount;
-      for (const row of rows) row.scale.set((1 + 0.95 * torn) * across, (1 + 0.5 * torn) * across, 1);
+      for (const row of rows) row.scale.set(1 + 0.95 * torn, 1 + 0.5 * torn, 1);
     },
   };
 }
@@ -432,7 +438,7 @@ function hat(key: string, profile: readonly (readonly [number, number])[], mater
 }
 
 /** Dresses a person. */
-function dress(costume: Costume, look: number, eyes: 'living' | 'staring' | 'hollow', fangs: boolean): Build & { face3d: Face } {
+function dress(costume: Costume, look: number, eyes: 'living' | 'staring' | 'hollow', mouth: Mouth): Build & { face3d: Face } {
   const tone = SKIN[Math.floor(look * 997) % SKIN.length]!;
   const flesh = skin(tone);
   const faceSkin = skin(tone, { painted: true });
@@ -442,7 +448,7 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring' | 'hol
 
   const assemble = (clothes: Omit<Clothes, 'flesh' | 'shoes' | 'stretch'> & { shoes?: THREE.Material }, kind: FaceKind, extra: Partial<Build> = {}) => {
     const body = buildBody({ flesh, shoes: leather, ...clothes });
-    const face3d = buildFace(body.bones.head, kind, faceSkin, eyes, fangs);
+    const face3d = buildFace(body.bones.head, kind, faceSkin, eyes, mouth);
     return { ...body, face3d, openMaw: face3d.open, step: 0.75, ...extra };
   };
   const short = (into: THREE.Object3D, color = hairColor) => put(into, scalpHair('short', 0.062, -0.052, 0.006), hair(color));
@@ -587,9 +593,9 @@ export function buildLifelike({ look, speed }: Walker, { costume, species, flaw 
 }
 
 function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
-  const { face3d, ...build } = dress(costume, look, flaw === 'eyes' ? 'hollow' : flaw === 'grin' ? 'staring' : 'living', flaw !== null);
+  const { face3d, ...build } = dress(costume, look, flaw === 'eyes' ? 'hollow' : flaw === 'grin' ? 'staring' : 'living', flaw === 'jaw' ? 'gaping' : flaw ? 'fangs' : 'plain');
   const scale = build.scale ?? 1;
-  build.face = { height: (flaw === 'jaw' ? 1.36 : 1.53) * scale, depth: 0.19 * scale };
+  build.face = { height: (flaw === 'jaw' ? 1.4 : 1.53) * scale, depth: (flaw === 'jaw' ? 0.31 : 0.19) * scale };
   if (!flaw) return build;
   build.jaw = 2.3;
   build.lurch = 0.04;
@@ -600,9 +606,9 @@ function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
     build.twitch = 0;
   }
   if (flaw === 'jaw') {
-    build.unhinged = true;
-    build.jaw = 9.5;
-    face3d.distend();
+    build.gapes = true;
+    build.jaw = 1.15;
+    build.twitch = 0.03;
   }
   if (flaw === 'grin') build.spread = grin(face3d.skull);
   if (flaw === 'eyes') weep(face3d.skull, build.bones.torso);
@@ -624,7 +630,7 @@ function buildHorror(species: NonNullable<Role['species']>, speed: number): Buil
         fingers: 2.1,
         bulk: 0.86,
       });
-      const face = buildFace(body.bones.head, 'blank', skin(0xa39b90, { clammy: true, painted: true }), 'none', true);
+      const face = buildFace(body.bones.head, 'blank', skin(0xa39b90, { clammy: true, painted: true }), 'none', 'fangs');
       face.skull.scale.multiply(new THREE.Vector3(1.02, 1, 1.05));
       body.bones.root.scale.set(0.96, 1.26, 0.96);
       return { ...body, openMaw: face.open, jaw: 2.8, face: { height: 1.85, depth: 0.2 }, armSpan: 1.12, step: 0.8, headTilt: 0.3, twitch: 0.04, stutter: true };
@@ -665,7 +671,7 @@ function buildHorror(species: NonNullable<Role['species']>, speed: number): Buil
       const gown = put(body.bones.torso, form('gown', [[-0.9, 0.3, 0.27, -0.03], [-0.55, 0.235, 0.21, -0.02], [-0.1, 0.17, 0.125], [0.14, 0.148, 0.105], [0.3, 0.166, 0.112], [0.4, 0.184, 0.112], [0.47, 0.18, 0.092], [0.51, 0.13, 0.08], [0.54, 0.08, 0.07]], { folds: 0.011, around: 64, along: 44 }), shroud);
       gown.castShadow = true;
       for (const leg of body.bones.legs) leg.visible = false;
-      const face = buildFace(body.bones.head, 'gaunt', skin(0x9aa39c, { clammy: true, painted: true }), 'milky', true);
+      const face = buildFace(body.bones.head, 'gaunt', skin(0x9aa39c, { clammy: true, painted: true }), 'milky', 'fangs');
       const wet = hair(0x0b0a0c, true);
       put(face.skull, scalpHair('wet', 0.05, -0.08, 0.007), wet);
       // Hangs from the crown, so it can stay straight down while the head lolls.
@@ -823,7 +829,7 @@ function buildCrawler(speed: number): Build {
     });
   };
 
-  const face = buildFace(head, 'gaunt', skin(0x9b8e86, { clammy: true, painted: true }), 'milky', true);
+  const face = buildFace(head, 'gaunt', skin(0x9b8e86, { clammy: true, painted: true }), 'milky', 'fangs');
   const wet = hair(0x0d0a0a, true);
   put(face.skull, scalpHair('sparse', 0.07, -0.03, 0.002), wet);
   put(face.skull, longHair('sparse', 0.9, Math.PI * 2 - 0.9, 26, 0.3), wet);

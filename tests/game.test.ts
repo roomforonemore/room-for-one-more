@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The figures' code mentions browser types, though nothing here needs a browser to run.
 import assert from 'node:assert/strict';
-import type { Object3D } from 'three';
+import type { BufferGeometry, Object3D } from 'three';
 import { footfalls, threat, walkingDistance } from '../src/audio/cues.ts';
 import { CHORDS, MELODY, STEPS_PER_BAR } from '../src/audio/tune.ts';
 import { distanceAt, floorName, generateFloor, type Rng, type Walker } from '../src/game/floor.ts';
@@ -10,6 +10,7 @@ import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
 import { flicker, TONES } from '../src/tones.ts';
 import { close, EYE_HEIGHT, wide } from '../src/view/framing.ts';
+import { gapingHead } from '../src/view/gape.ts';
 import { boarding } from '../src/view/boarding.ts';
 import { blows, shutOut } from '../src/view/shutout.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
@@ -435,4 +436,25 @@ Deno.test('phones get a much closer view, with the line, the lanes, and the butt
   }
   // Wide screens are left alone.
   assert.deepEqual(close(1440, 900), wide(1440, 900));
+});
+
+Deno.test('a gaping face starts out shut, opens most of a head deep, and keeps its teeth small', () => {
+  const box = (g: BufferGeometry, open: boolean) => {
+    const [p, m] = [g.getAttribute('position'), g.morphAttributes.position![0]!];
+    const ys = Array.from({ length: p.count }, (_, i) => p.getY(i) + (open ? m.getY(i) : 0));
+    return Math.max(...ys) - Math.min(...ys);
+  };
+  for (const kind of ['plain', 'gaunt', 'old', 'child'] as const) {
+    const { face, gullet, teeth } = gapingHead(kind);
+    assert.ok(box(gullet, false) < 0.002);
+    assert.ok(box(gullet, true) > 0.15);
+    assert.ok(box(face, true) > box(face, false) + 0.15);
+    // Each tooth on its own, all built from the same number of points.
+    const [p, m] = [teeth.getAttribute('position'), teeth.morphAttributes.position![0]!];
+    const each = p.count / 28;
+    for (let t = 0; t < 28; t++) {
+      const ys = Array.from({ length: each }, (_, i) => p.getY(t * each + i) + m.getY(t * each + i));
+      assert.ok(Math.max(...ys) - Math.min(...ys) < 0.012);
+    }
+  }
 });
