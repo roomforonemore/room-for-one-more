@@ -85,7 +85,7 @@ function buildFace(into: THREE.Object3D, kind: FaceKind, flesh: THREE.Material, 
   plain.vertexColors = false;
   const lids: THREE.Mesh[] = [];
   for (const s of [-1, 1]) {
-    if (kind !== 'blank') {
+    if (kind !== 'blank' && kind !== 'smooth') {
       const ear = put(skull, shared('ear', () => new THREE.SphereGeometry(1, 14, 12).scale(0.008, 0.029, 0.017)), plain, [s * 0.075, -0.004, -0.008], [0, s * 0.35, s * 0.12]);
       put(ear, shared('earhole', () => new THREE.SphereGeometry(1, 10, 8).scale(0.005, 0.016, 0.009)), skin(0x2a1712), [s * 0.005, 0.001, 0.003]);
     }
@@ -489,7 +489,8 @@ export function buildLifelike({ look, speed }: Walker, { costume, species, flaw 
   build.bones.root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     // Fur sets this for itself, one layer only.
-    if (!(o.material as THREE.MeshStandardMaterial).alphaTest) o.castShadow = true;
+    const { alphaTest, transparent } = o.material as THREE.MeshStandardMaterial;
+    if (!alphaTest && !transparent) o.castShadow = true;
     o.receiveShadow = true;
   });
   return build;
@@ -578,7 +579,29 @@ function buildHorror(species: NonNullable<Role['species']>, speed: number): Buil
       const gown = put(body.bones.torso, form('gown', [[-0.9, 0.3, 0.27, -0.03], [-0.55, 0.235, 0.21, -0.02], [-0.1, 0.17, 0.125], [0.14, 0.148, 0.105], [0.3, 0.166, 0.112], [0.4, 0.184, 0.112], [0.47, 0.18, 0.092], [0.51, 0.13, 0.08], [0.54, 0.08, 0.07]], { folds: 0.011, around: 64, along: 44 }), shroud);
       gown.castShadow = true;
       for (const leg of body.bones.legs) leg.visible = false;
-      const face = buildFace(body.bones.head, 'gaunt', skin(0x9aa39c, { clammy: true, painted: true }), 'milky', 'fangs');
+      const face = buildFace(body.bones.head, 'smooth', skin(0x9aa39c, { clammy: true, painted: true }), 'none', 'plain');
+      face.open(0);
+      // No eyes, only two smears of red where they'd be.
+      const smear = new THREE.MeshBasicMaterial({
+        map: canvas('smear', 128, (g, size) => {
+          const image = g.createImageData(size, size);
+          for (let i = 0; i < size * size; i++) {
+            const [u, v] = [((i % size) + 0.5) / (size / 2) - 1, (Math.floor(i / size) + 0.5) / (size / 2) - 1];
+            // Wide, and narrowing to the corners like an eye, with no hard edge anywhere.
+            const out = Math.hypot(u / 0.74, v / (0.56 * (1 - 0.6 * u * u)));
+            const ink = Math.exp(-((0.95 * out) ** 2.4)) * (1 - u ** 6) * (1 - v ** 6);
+            const red = Math.exp(-((1.25 * out) ** 2));
+            image.data.set([24 + 72 * red, 1 + 5 * red, 3 + 3 * red, 245 * ink], i * 4);
+          }
+          g.putImageData(image, 0, 0);
+        }),
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+      });
+      for (const s of [-1, 1]) {
+        put(face.skull, shared('smear', () => new THREE.PlaneGeometry(0.06, 0.044)), smear, [s * EYE.x, EYE.y, 0.095], [0, s * 0.34, s * 0.1]);
+      }
       const wet = hair(0x0b0a0c, true);
       put(face.skull, scalpHair('wet', 0.05, -0.08, 0.007), wet);
       // Hangs from the crown, so it can stay straight down while the head lolls.
@@ -587,9 +610,7 @@ function buildHorror(species: NonNullable<Role['species']>, speed: number): Buil
       const veils = [-1, 1].map((s) => put(group(crown, [0, 0, 0]), longHair(`veil:${s}`, s < 0 ? -0.95 : 0.02, s < 0 ? -0.02 : 0.95, 19, 0.6), wet, [0, -0.11, 0]).parent!);
       return {
         ...body,
-        openMaw: face.open,
-        jaw: 2.4,
-        face: { height: 1.5, depth: 0.2 },
+        face: { height: 1.56, depth: 0.2 },
         armSpan: 0.82,
         step: 0,
         glide: true,
@@ -598,6 +619,7 @@ function buildHorror(species: NonNullable<Role['species']>, speed: number): Buil
         stoop: 0.06,
         // The hair falls away from the face, at last.
         onLunge: (lunge) => {
+          smear.opacity = Math.min(1, lunge * 2.5);
           crown.rotation.z = -0.13 * (1 - lunge);
           veils.forEach((veil, i) => veil.rotation.set(0, (i ? 1 : -1) * 0.95 * Math.min(1, lunge * 1.8), 0));
         },

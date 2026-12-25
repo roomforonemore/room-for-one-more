@@ -83,7 +83,8 @@ export const SKULL = { x: 0.076, y: 0.114, z: 0.094 };
 export const EYE = { x: 0.031, y: 0.012, z: 0.0615, r: 0.0135 };
 export const MOUTH = { y: -0.0545, z: 0.081 };
 
-export type FaceKind = 'plain' | 'gaunt' | 'old' | 'child' | 'blank';
+/** `blank` has the ghost of a face. `smooth` has nothing at all but two faint hollows. */
+export type FaceKind = 'plain' | 'gaunt' | 'old' | 'child' | 'blank' | 'smooth';
 
 /** A direction on a sphere, with points crowded toward the face where the detail is. */
 function eachPoint(columns: number, rows: number, place: (x: number, y: number, z: number, i: number) => void): void {
@@ -160,21 +161,24 @@ export function head(kind: FaceKind): THREE.BufferGeometry {
       const aged = kind === 'old' ? 1 : kind === 'gaunt' ? 0.6 : 0.12;
       const furrow = aged * Math.max(0, Math.sin(h * 720)) * smoothstep(h, 0.046, 0.054) * (1 - smoothstep(h, 0.072, 0.08)) * (1 - smoothstep(ax, 0.02, 0.045));
       if (kind !== 'child' && kind !== 'blank') out -= (0.0022 * fold * (0.4 + aged) + 0.0011 * furrow);
+      if (kind === 'smooth') out = -0.005 * socket;
       p.z += front * out;
       positions.push(p.x, p.y, p.z);
       uvs.push(x * 0.5 + 0.5, y * 0.5 + 0.5);
 
       const color = new THREE.Color(1, 1, 1);
       const tint = (r: number, g: number, b: number, amount: number) => color.lerp(new THREE.Color(r, g, b), Math.min(1, amount) * front);
-      tint(0.42, 0.28, 0.27, socket * (0.45 + 0.45 * gaunt));
-      tint(1, 0.72, 0.66, 0.35 * (1 - gaunt) * bump(0.045, -0.02, 0.018, 0.016));
-      tint(0.55, 0.42, 0.38, 0.6 * gaunt * bump(0.045, -0.045, 0.014, 0.022));
-      if (kind !== 'blank') {
-        tint(0.62, 0.32, 0.31, lips * 0.75);
-        tint(0.12, 0.05, 0.05, crease * 0.9);
-        tint(0.1, 0.05, 0.05, bump(0.0062, -0.0315, 0.0036, 0.0022));
-        tint(0.13, 0.09, 0.07, 0.9 * bump(0.031 , 0.033 + (0.031 - Math.min(ax, 0.031)) * -0.1, 0.016, 0.0034));
-        tint(0.45, 0.3, 0.28, 0.4 * fold + 0.35 * furrow);
+      if (kind !== 'smooth') {
+        tint(0.42, 0.28, 0.27, socket * (0.45 + 0.45 * gaunt));
+        tint(1, 0.72, 0.66, 0.35 * (1 - gaunt) * bump(0.045, -0.02, 0.018, 0.016));
+        tint(0.55, 0.42, 0.38, 0.6 * gaunt * bump(0.045, -0.045, 0.014, 0.022));
+        if (kind !== 'blank') {
+          tint(0.62, 0.32, 0.31, lips * 0.75);
+          tint(0.12, 0.05, 0.05, crease * 0.9);
+          tint(0.1, 0.05, 0.05, bump(0.0062, -0.0315, 0.0036, 0.0022));
+          tint(0.13, 0.09, 0.07, 0.9 * bump(0.031 , 0.033 + (0.031 - Math.min(ax, 0.031)) * -0.1, 0.016, 0.0034));
+          tint(0.45, 0.3, 0.28, 0.4 * fold + 0.35 * furrow);
+        }
       }
       const mottle = 0.93 + 0.07 * Math.sin(x * 31 + Math.sin(y * 27) * 2) * Math.sin(y * 23 + z * 19);
       colors.push(color.r * mottle, color.g * mottle, color.b * mottle);
