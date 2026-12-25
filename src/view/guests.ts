@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { add, glow, human, HUMAN, paint, type Bones } from './body.ts';
 import type { Costume } from './cast.ts';
+import { strap } from './sculpt.ts';
 
 const R = HUMAN.headRadius;
 /** Center of the head, measured from the neck joint. */
@@ -134,7 +135,7 @@ export function dressGuest(costume: Costume, { look, skin: skinColor }: GuestOpt
       }
       add(b.torso, 'box', dark, [0.16, 0.11, 0.07], [0, 0.3, 0.2]);
       add(b.torso, 'tube', paint(0x8b98a5), [0.04, 0.06, 0.04], [0, 0.3, 0.25], [Math.PI / 2, 0, 0]);
-      for (const s of [-1, 1]) add(b.torso, 'box', dark, [0.018, 0.3, 0.012], [s * 0.1, 0.45, 0.165], [0, 0, -s * 0.2]);
+      b.torso.add(new THREE.Mesh(strap('cartoon', [[0.07, 0.345, 0.2], [0.082, 0.46, 0.178], [0.096, 0.572, 0.168], [0.108, 0.628, 0.1], [0.116, 0.651, 0], [0.085, 0.632, -0.1], [0, 0.632, -0.128]], 0.009), dark));
       shortHair(b);
       const straw = paint(0xe6cf8f);
       add(b.head, 'tube', straw, [0.34, 0.02, 0.34], [0, FACE_Y + 0.12, 0]);

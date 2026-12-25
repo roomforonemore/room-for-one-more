@@ -24,6 +24,7 @@ import {
   shared,
   skin,
   speckle,
+  strap,
 } from './sculpt.ts';
 import { pound } from './shutout.ts';
 
@@ -443,7 +444,8 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring', mouth
             }
           }
           shape(g, `#${new THREE.Color(tone).multiplyScalar(0.9).getHexString()}`, [[45, 0], [55, 0], [50, 17]]);
-          g.fillStyle = 'rgba(0,0,0,0.4)';
+          // Faint, or it looks like something hanging from the neck.
+          g.fillStyle = 'rgba(0,0,0,0.15)';
           g.fillRect(49.9, 17, 0.3, 83);
         })),
         sleeves: cloth(0x22505c),
@@ -453,6 +455,7 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring', mouth
       short(b.face3d.skull);
       hat('straw', [[0, 0.076], [0.04, 0.078], [0.072, 0.062], [0.082, 0.02], [0.087, 0], [0.13, -0.008], [0.18, 0.004]], cloth(0x9a8558), b.face3d.skull, [0, 0.062, -0.006], [-0.1, 0, 0]);
       const camera = group(b.bones.torso, [0, 0.24, 0.15]);
+      put(b.bones.torso, strap('camera', [[0.057, 0.268, 0.15], [0.068, 0.34, 0.14], [0.076, 0.4, 0.126], [0.08, 0.465, 0.088], [0.078, 0.515, 0.058], [0.072, 0.556, 0], [0.05, 0.55, -0.066], [0, 0.545, -0.084]], 0.0055), leather);
       put(camera, shared('camera', () => new THREE.BoxGeometry(0.12, 0.075, 0.045)), leather);
       put(camera, shared('lens', () => new THREE.CylinderGeometry(0.026, 0.028, 0.04, 20).rotateX(Math.PI / 2)), leather, [0, 0, 0.036]);
       put(camera, shared('glass', () => new THREE.SphereGeometry(0.021, 16, 10).scale(1, 1, 0.3)), new THREE.MeshPhysicalMaterial({ color: 0x11182a, roughness: 0.05, clearcoat: 1 }), [0, 0, 0.055]);

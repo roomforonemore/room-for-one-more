@@ -78,6 +78,15 @@ export function loft(rings: readonly Ring[], { folds = 0, around = 32, along = 2
   return g;
 }
 
+/** A strap worn around the neck. `side` runs from what hangs on it, up over one shoulder, to the middle of the nape. */
+export function strap(key: string, side: readonly (readonly [x: number, y: number, z: number])[], thickness: number): THREE.BufferGeometry {
+  return shared(`strap:${key}`, () => {
+    const right = side.map((p) => new THREE.Vector3(...p));
+    const left = right.slice(0, -1).reverse().map((p) => new THREE.Vector3(-p.x, p.y, p.z));
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...right, ...left]), 72, thickness, 8);
+  });
+}
+
 /** Half-extents of a head, in meters, centered on the skull. */
 export const SKULL = { x: 0.076, y: 0.114, z: 0.094 };
 export const EYE = { x: 0.031, y: 0.012, z: 0.0615, r: 0.0135 };
