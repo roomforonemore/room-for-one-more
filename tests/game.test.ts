@@ -66,6 +66,29 @@ Deno.test('each floor has 0-4 waiting, people first, and something that ends the
   });
 });
 
+Deno.test('the first floor is two people well apart, with a monster behind them half the time', () => {
+  let monsters = 0;
+  const FLOORS = 2000;
+  for (let seed = 0; seed < FLOORS; seed++) {
+    const waiting = generateFloor(1, 5, LEVELS.normal, seeded(seed)).walkers.filter((w) => !w.lurker);
+    const [first, second, monster] = waiting;
+    assert.deepEqual([first!.kind, second!.kind], ['person', 'person']);
+    assert.ok(second!.arriveAt - first!.arriveAt >= T.firstSpacing[0]);
+    assert.ok(waiting.length <= 3);
+    if (monster) monsters++;
+  }
+  assert.ok(Math.abs(monsters / FLOORS - T.firstMonsterChance) < 0.04);
+});
+
+Deno.test('the second floor can be anything', () => {
+  const lines = new Set<string>();
+  for (let seed = 0; seed < 500; seed++) {
+    const { walkers } = generateFloor(2, 5, LEVELS.normal, seeded(seed));
+    lines.add(walkers.filter((w) => !w.lurker).map((w) => w.kind[0]).join(''));
+  }
+  assert.ok(lines.size > 8, [...lines].join());
+});
+
 Deno.test('every floor leaves a fair window to press in', () => {
   eachFloor(({ walkers }, level) => {
     const monster = walkers.find((w) => w.kind === 'monster')!;
@@ -392,7 +415,7 @@ Deno.test('the car waits a little longer when something is at the doors', () => 
     for (; run.phase === 'closed'; time += STEP) run.update(STEP);
     return time;
   };
-  // The first floor has nobody behind the people unless you dawdle.
+  // With this seed, the first floor has nobody behind the people unless you dawdle.
   assert.ok(Math.abs(wait(true, perfect) - T.cleanPause) < 0.05);
   const dawdle = (run: Run) => run.floor.walkers.at(-1)!.arriveAt - run.clock < 0.3;
   assert.ok(Math.abs(wait(true, dawdle) - T.closeCall) < 0.05);

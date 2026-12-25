@@ -63,11 +63,10 @@ export function distanceAt(w: Walker, time: number): number {
   return w.speed * (w.arriveAt - time);
 }
 
-/** How many people and monsters are waiting. The first floors are fixed, to teach the rules. */
+/** How many people and monsters are waiting. The first floor is an easy start: always two people. */
 function pickLine(floor: number, rng: Rng): { people: number; monsters: number } {
   if (only) return { people: 1 + Math.floor(rng() * 2), monsters: 1 };
-  if (floor === 1) return { people: 2, monsters: 0 };
-  if (floor === 2) return { people: 1, monsters: 1 };
+  if (floor === 1) return { people: 2, monsters: rng() < T.firstMonsterChance ? 1 : 0 };
 
   const roll = rng();
   if (roll < 0.08) return { people: 0, monsters: 0 };
@@ -104,9 +103,10 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
     });
   };
 
+  const [closest, widest] = number === 1 ? T.firstSpacing : [0.55, 1.2 - hard * 0.3];
   let time = between(2.2, 3.4) - hard * 0.7;
   for (let i = 0; i < people; i++) {
-    if (i > 0) time += between(0.55, 1.2 - hard * 0.3);
+    if (i > 0) time += between(closest, widest);
     add('person', time, between(1.3, 1.7 + hard * 0.8));
   }
 

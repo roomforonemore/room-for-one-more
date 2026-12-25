@@ -40,6 +40,11 @@ export const TUNING = {
   caughtTime: 1.1,
   maxStrikes: 3,
 
+  /** How often a monster follows the two people on the first floor. */
+  firstMonsterChance: 0.5,
+  /** Least and most time between those two people. Wider than on any other floor. */
+  firstSpacing: [1.6, 2.2],
+
   /** Endless shifts only: floors for the difficulty to cover about 63% of its range. */
   endlessRamp: 12,
 
