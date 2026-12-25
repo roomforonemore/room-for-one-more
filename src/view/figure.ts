@@ -63,6 +63,8 @@ export interface Build {
   /** Lifelike limbs bend; the simple ones don't. */
   knees?: THREE.Object3D[];
   elbows?: THREE.Object3D[];
+  /** Takes over the limbs entirely, for something that doesn't walk on two legs. */
+  gait?: (pose: Required<Pick<Pose, 'stride' | 'moving' | 'time' | 'lunge'>>) => void;
   openMaw?: (open: number) => void;
   /** How far the maw opens in a lunge, where 1 is as wide as a real one goes. */
   jaw?: number;
@@ -318,6 +320,7 @@ function animate(walker: Walker, build: Build): Figure {
       // A backward head comes around to look at you, once it's too late.
       head.rotation.y = build.backward ? Math.PI * (1 - Math.min(1, lunge * 1.6)) : 0;
 
+      build.gait?.({ stride: smoothStride, moving, time: smoothTime, lunge });
       build.knees?.forEach((knee, i) => {
         // Bends as the leg comes forward.
         knee.rotation.x = hover ? 0.45 : moving * legSwing * (0.12 + 0.85 * Math.max(0, (i ? 1 : -1) * Math.cos(step)));

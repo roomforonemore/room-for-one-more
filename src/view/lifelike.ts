@@ -574,8 +574,8 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring' | 'hol
   }
 }
 
-export function buildLifelike({ look }: Walker, { costume, species, flaw }: Role): Build {
-  const build = species ? buildHorror(species) : buildGuest(costume, look, flaw);
+export function buildLifelike({ look, speed }: Walker, { costume, species, flaw }: Role): Build {
+  const build = species ? buildHorror(species, speed) : buildGuest(costume, look, flaw);
   build.bones.root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     // Fur sets this for itself, one layer only.
@@ -608,7 +608,7 @@ function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
   return build;
 }
 
-function buildHorror(species: NonNullable<Role['species']>): Build {
+function buildHorror(species: NonNullable<Role['species']>, speed: number): Build {
   switch (species) {
     case 'faceless': {
       const flesh = skin(0xa39b90, { clammy: true });
@@ -689,11 +689,11 @@ function buildHorror(species: NonNullable<Role['species']>): Build {
       };
     }
     default:
-      return buildCrawler();
+      return buildCrawler(speed);
   }
 }
 
-function buildCrawler(): Build {
+function buildCrawler(speed: number): Build {
   const flesh = skin(0x8f837c, { clammy: true });
   const root = new THREE.Group();
   // Hung well back, so the head doesn't come through closed doors.
@@ -718,27 +718,106 @@ function buildCrawler(): Build {
   }), flesh);
   put(torso, form('craned', [[0.5, 0.045, 0.042], [0.6, 0.036, 0.036], [0.68, 0.04, 0.042]]), flesh);
 
-  /** Up and out to a joint, then down to the floor, all bone and tendon. */
-  const limb = (into: THREE.Object3D, s: number, drop: number, name: string) => {
-    const segment = (from: THREE.Vector3, to: THREE.Vector3, a: number, b: number, id: string) => {
-      const length = from.distanceTo(to);
-      const bone = put(into, form(`bone:${name}:${id}`, [
-        [0, a * 0.7, a * 0.7], [length * 0.06, a * 1.25, a * 1.15], [length * 0.3, a, a * 1.1], [length * 0.65, b * 0.8, b * 0.85], [length * 0.93, b * 1.3, b * 1.25], [length, b * 0.8, b * 0.8],
-      ], { around: 16, along: 26 }), flesh);
-      bone.position.copy(from);
-      bone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+  /** One bone, all knob and tendon, standing up from its origin. */
+  const bone = (name: string, length: number, a: number, b: number) =>
+    put(root, form(`bone:${name}`, [
+      [0, a * 0.7, a * 0.7], [length * 0.06, a * 1.25, a * 1.15], [length * 0.3, a, a * 1.1], [length * 0.65, b * 0.8, b * 0.85], [length * 0.93, b * 1.3, b * 1.25], [length, b * 0.8, b * 0.8],
+    ], { around: 16, along: 26 }), flesh);
+
+  /** Where each limb joins the body, where it rests on the floor, and when in the cycle it steps. */
+  const limbs = ([
+    { front: true, s: 1, beat: 0 },
+    { front: false, s: -1, beat: 0.09 },
+    { front: true, s: -1, beat: 0.5 },
+    { front: false, s: 1, beat: 0.57 },
+  ] as const).map(({ front, s, beat }) => {
+    const [upper, lower] = front ? [0.38, 0.78] : [0.38, 0.66];
+    const name = front ? 'arm' : 'leg';
+    const paw = put(root, hand(1.7), flesh);
+    if (s < 0) {
+      paw.scale.x = -1;
+      (paw.material = flesh.clone()).side = THREE.DoubleSide;
+    }
+    return {
+      front,
+      s,
+      beat,
+      lengths: [upper, lower] as const,
+      bones: [bone(`${name}:upper`, upper, 0.034, 0.027), bone(`${name}:lower`, lower, 0.027, 0.019)] as const,
+      socket: put(root, ball(0.045), flesh),
+      joint: put(root, ball(0.034), flesh),
+      paw,
+      root: new THREE.Vector3(s * (front ? 0.15 : 0.09), front ? 0.5 : 0, 0),
+      rest: new THREE.Vector3(s * (front ? 0.46 : 0.5), 0.045, front ? BACK + 0.72 : BACK - 0.16),
+      // Elbows and knees point up and out, like a spider's.
+      pole: new THREE.Vector3(s * 0.6, 1, front ? 0.1 : -0.35),
     };
-    const joint = new THREE.Vector3(s * 0.27, 0.25, 0);
-    const end = new THREE.Vector3(s * 0.36, -drop + 0.05, 0);
-    put(into, ball(0.045), flesh);
-    segment(new THREE.Vector3(), joint, 0.034, 0.027, 'upper');
-    segment(joint, end, 0.027, 0.019, 'lower');
-    const paw = put(into, hand(1.7), flesh, [end.x, end.y + 0.01, 0.01], [-1.15, 0, 0]);
-    if (s < 0) paw.scale.x = -1;
-    if (s < 0) (paw.material = flesh.clone()).side = THREE.DoubleSide;
+  });
+
+  /** Meters covered by one full cycle. Longer at a sprint, or the legs would only be a blur. */
+  const cycle = Math.max(0.78, speed * 0.3);
+  /** The share of a cycle that a hand or foot spends planted. */
+  const PLANTED = 0.6;
+  // No further than the limbs can reach. Below that, planted hands and feet stay exactly still on the floor.
+  const reach = Math.min(PLANTED * cycle, 0.6);
+  const UP = new THREE.Vector3(0, 1, 0);
+  const [from, to, along, bend, middle] = Array.from({ length: 5 }, () => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+
+  const gait: Build['gait'] = ({ stride, moving, time, lunge }) => {
+    const turn = (stride / cycle) * Math.PI * 2;
+    const crawl = 1 - lunge;
+    // The spine rolls, twists, and heaves with the steps.
+    torso.position.y = 0.55 + (0.04 * Math.sin(turn * 2 + 0.6) - 0.02) * crawl;
+    torso.rotation.z = 0.16 * Math.sin(turn) * crawl;
+    torso.rotation.y = 0.2 * Math.cos(turn) * crawl;
+    torso.updateMatrix();
+
+    limbs.forEach((limb, i) => {
+      const at = THREE.MathUtils.euclideanModulo(stride / cycle + limb.beat, 1);
+      let [ahead, lift] = [0, 0];
+      if (at < PLANTED) {
+        ahead = reach * (0.5 - at / PLANTED);
+      } else {
+        const swing = (at - PLANTED) / (1 - PLANTED);
+        ahead = reach * (smoothstep(swing, 0, 1) - 0.5);
+        lift = Math.sin(swing * Math.PI);
+      }
+      // Standing still, it can't quite keep still.
+      const fidget = (1 - moving) * Math.max(0, Math.sin(time * 3.1 + i * 2.3)) ** 10;
+      from.copy(limb.root).applyMatrix4(torso.matrix);
+      to.copy(limb.rest);
+      to.z += ahead * crawl;
+      to.y += (0.24 * lift * moving + 0.1 * fidget) * crawl;
+      to.x += limb.s * 0.07 * lift * crawl;
+      if (limb.front && lunge) {
+        middle.set(from.x + limb.s * 0.24, from.y + 0.12 + 0.04 * Math.sin(time * 27 + i), from.z + 0.72);
+        to.lerp(middle, lunge);
+      }
+
+      // Two bones of fixed length reaching from the body to the floor: find where the joint between them has to be.
+      const [a, b] = limb.lengths;
+      along.subVectors(to, from);
+      const distance = Math.min(a + b - 0.005, Math.max(b - a + 0.005, along.length()));
+      along.normalize();
+      const foot = (a * a - b * b + distance * distance) / (2 * distance);
+      bend.copy(limb.pole).addScaledVector(along, -limb.pole.dot(along)).normalize();
+      middle.copy(from).addScaledVector(along, foot).addScaledVector(bend, Math.sqrt(Math.max(0, a * a - foot * foot)));
+      to.copy(from).addScaledVector(along, distance);
+
+      const [upper, lower] = limb.bones;
+      limb.socket.position.copy(from);
+      limb.joint.position.copy(middle);
+      upper.position.copy(from);
+      upper.quaternion.setFromUnitVectors(UP, along.subVectors(middle, from).normalize());
+      lower.position.copy(middle);
+      lower.quaternion.setFromUnitVectors(UP, along.subVectors(to, middle).normalize());
+      limb.paw.position.copy(to);
+      // Flat on the floor, limp when lifted, and clawing upward in a lunge.
+      const slack = limb.front ? -1.42 : -1.3;
+      limb.paw.rotation.x = slack + 0.95 * lift * moving * crawl - (limb.front ? 1.2 * lunge : 0);
+      limb.paw.rotation.y = -limb.s * 0.25;
+    });
   };
-  legs.forEach((leg, i) => limb(leg, i ? 1 : -1, 0.55, 'leg'));
-  arms.forEach((arm, i) => limb(arm, i ? 1 : -1, 0.62, 'arm'));
 
   const face = buildFace(head, 'gaunt', skin(0x9b8e86, { clammy: true, painted: true }), 'milky', true);
   const wet = hair(0x0d0a0a, true);
@@ -747,12 +826,11 @@ function buildCrawler(): Build {
   for (const s of [-1, 1]) put(face.skull, ball(0.0016), glow(0xb9c4b4), [s * EYE.x, EYE.y + 0.002, EYE.z + 0.0142]);
   return {
     bones: { root, legs, torso, arms, head },
+    gait,
     openMaw: face.open,
     jaw: 2.6,
     gape: 0.45,
     face: { height: 1.25, depth: -0.3 },
-    carry: [-1.35, -1.35],
-    reach: 1,
     stoop: 1.35,
     rise: 0.85,
     twitch: 0.12,
