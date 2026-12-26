@@ -2,6 +2,7 @@ import type { Walker } from '../game/floor.ts';
 import type { Phase, Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
 import { TAKEN_AT, TONES, type Tone, type ToneName } from '../tones.ts';
+import { bursting } from '../view/breach.ts';
 import { roomDoor } from '../view/doorway.ts';
 import { blows, isHeadbutt, shutOut } from '../view/shutout.ts';
 import { footfalls, threat, walkingDistance } from './cues.ts';
@@ -116,8 +117,8 @@ class Mix {
   private taken = false;
   /** Whether the doors have been heard shutting on a monster that's already in. */
   private trapped = false;
-  /** Whether a room's door has been heard opening on this floor. */
-  private roomHeard = false;
+  /** Whether someone has been heard coming into the hallway partway down it. */
+  private entranceHeard = false;
   /** Blows on the doors heard so far, by whoever is landing them. */
   private struck = new Map<Walker, number>();
   /** Air moving through the hallway, in tones that have no music to fill the quiet. */
@@ -245,10 +246,16 @@ class Mix {
       this.shutting();
       this.thunk(T.closeTime);
     }
-    const guest = run.floor.walkers.find((w) => w.room);
-    if (guest && !this.roomHeard && run.phase !== 'riding' && roomDoor(guest, run.clock, run.cutoff) > 0) {
-      this.roomHeard = true;
-      this.unlatch(this.beside(guest, guest.room!.away));
+    const guest = run.floor.walkers.find((w) => w.entrance);
+    if (guest && !this.entranceHeard && run.phase !== 'riding') {
+      const { away, outAt } = guest.entrance!;
+      const breaksIn = bursting(guest, run.clock) !== null;
+      if (breaksIn ? run.clock >= outAt : roomDoor(guest, run.clock, run.cutoff) > 0) {
+        this.entranceHeard = true;
+        const out = this.beside(guest, away);
+        if (breaksIn) this.crash(out);
+        else this.unlatch(out);
+      }
     }
     this.playWalkers(run);
     this.playBlows(run);
@@ -262,7 +269,7 @@ class Mix {
     switch (run.phase) {
       case 'riding':
         this.taken = false;
-        this.roomHeard = false;
+        this.entranceHeard = false;
         this.struck.clear();
         this.steps.clear();
         this.growled.clear();
@@ -560,6 +567,21 @@ class Mix {
   private rumble(length: number): void {
     this.hiss({ length, gain: 0.5, freq: 160, filter: 'lowpass', attack: 0.08 });
     this.hiss({ length, gain: 0.05, freq: 1800, to: 1300, q: 4, attack: 0.1 });
+  }
+
+  /** Something coming through plaster or floorboards, then landing among the pieces. */
+  private crash(out: AudioNode): void {
+    this.tone({ freq: 130, to: 30, length: 0.7, gain: 1, attack: 0.002, out });
+    this.hiss({ length: 0.4, gain: 1.1, freq: 1700, to: 350, q: 0.5, out });
+    // Splitting wood.
+    for (const [at, freq] of [[0, 900], [0.035, 1400], [0.08, 700], [0.14, 1150]] as const) {
+      this.hiss({ length: 0.045, gain: 1, freq, q: 3, at, out });
+    }
+    this.tone({ freq: 85, to: 34, length: 0.35, gain: 0.9, at: 0.46, out });
+    for (let i = 0; i < 14; i++) {
+      const at = 0.35 + Math.random() ** 1.5 * 1.2;
+      this.hiss({ length: 0.03 + Math.random() * 0.04, gain: 0.35 * (1.7 - at), freq: 900 + Math.random() * 2200, q: 4, at, out });
+    }
   }
 
   /** The latch of a room's door, then its hinges. */

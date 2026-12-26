@@ -9,6 +9,8 @@ export interface Level {
   pace?: number;
   /** How often a floor starts out empty, until someone comes out of a room. */
   rooms?: number;
+  /** How often a monster breaks through the ceiling or the floor. */
+  breaches?: number;
 }
 
 export const LEVELS = {
@@ -49,8 +51,8 @@ export const TUNING = {
   /** Least and most time between those two people. Wider than on any other floor. */
   firstSpacing: [1.6, 2.2],
 
-  /** How far past the line the rooms that open are, in meters. Each matches a door on both sides of the hallway. */
-  roomsAt: [4.15, 6.65],
+  /** How far past the line someone can turn up partway down the hallway, in meters. Both are level with a pair of doors. */
+  entrances: [4.15, 6.65],
   /** Earliest and latest that a room's door starts to open. */
   roomOpens: [0.2, 1],
   roomDoorTime: 0.7,
@@ -58,6 +60,11 @@ export const TUNING = {
   roomPause: 0.55,
   /** From coming through the door to being on their way down the hallway. */
   stepOutTime: 0.9,
+
+  /** From a monster breaking through the ceiling or the floor to it setting off at a run. */
+  breachTime: 0.75,
+  /** The least room between a monster that breaks in and the people ahead of it, or the monsters behind it. Meters. */
+  breachRoom: 1.2,
 
   /** Endless shifts only: floors for the difficulty to cover about 63% of its range. */
   endlessRamp: 12,

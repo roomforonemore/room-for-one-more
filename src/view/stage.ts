@@ -8,9 +8,10 @@ import { castFloor, COSTUMES, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 import { boarding, DOOR, intruding } from './boarding.ts';
 import { between, close, closeness, EYE_HEIGHT, faceToFace, isTall, wide, type Frame } from './framing.ts';
+import { bursting, LEAP } from './breach.ts';
 import { emerging, roomDoor } from './doorway.ts';
 import { Hotel, SHAFT } from './hotel.ts';
-import { impact, shutOut } from './shutout.ts';
+import { impact, now, shutOut } from './shutout.ts';
 
 /** From the doorway to right in front of the camera, in seconds. */
 const LUNGE_TIME = 0.2;
@@ -135,8 +136,20 @@ export class Stage {
     this.atWindow = null;
     if (run) run.floor.walkers.forEach((w, i) => this.placeFigure(run, w, this.figures[i]!, time));
 
-    const guest = run?.floor.walkers.find((w) => w.room);
-    this.hotel.openRoom(guest ? { away: guest.room!.away, side: Math.sign(guest.lane), open: roomDoor(guest, run!.clock, run!.cutoff) } : null);
+    const guest = run?.floor.walkers.find((w) => w.entrance?.by === 'room');
+    this.hotel.openRoom(guest ? { away: guest.entrance!.away, side: Math.sign(guest.lane), open: roomDoor(guest, run!.clock, run!.cutoff) } : null);
+
+    // Something coming through the ceiling or the floor, and the thud of it.
+    const breaker = run?.floor.walkers.find((w) => w.entrance && w.entrance.by !== 'room');
+    const since = breaker ? now(run!) - breaker.entrance!.outAt : -1;
+    if (breaker) {
+      const { by, away } = breaker.entrance!;
+      const below = by === 'floor';
+      this.hotel.wreck.show({ by: below ? 'floor' : 'ceiling', x: breaker.lane, z: -(away + T.lineDistance + (below ? LEAP : 0)), age: since });
+    } else {
+      this.hotel.wreck.show(null);
+    }
+    const jolt = since > 0 ? Math.exp(-since * 6) * Math.sin(time * 71) : 0;
 
     // Blows from outside rattle the doors in their track, and force the seam open a crack.
     const rattle = this.shake * Math.sin(time * 95);
@@ -187,7 +200,7 @@ export class Stage {
     }
     this.camera.position.set(0, EYE_HEIGHT, this.eyeZ);
     if (!this.calm) {
-      this.camera.position.y += rattle * 0.007;
+      this.camera.position.y += rattle * 0.007 + jolt * 0.018;
       if (riding) this.camera.position.y += Math.sin(time * 23) * 0.004;
       if (run?.phase === 'caught' && !blackout) {
         this.camera.position.x += Math.sin(time * 61) * scare.shake;
@@ -237,10 +250,11 @@ export class Stage {
       this.atWindow = x;
     }
     const { aside, turn } = emerging(w, run.clock);
-    root.visible = distance <= T.hallLength + 0.01 && !run.isInRoom(w);
-    root.position.set(x + aside, up, -ahead);
-    root.rotation.y = turn;
-    figure.pose({ stride: -ahead - Math.abs(aside), moving, time, plead: w.kind === 'person' ? 1 - moving : 0, hit });
+    const burst = bursting(w, now(run));
+    root.visible = distance <= T.hallLength + 0.01 && !run.isHidden(w, now(run));
+    root.position.set(x + aside, up + (burst?.up ?? 0), -ahead - (burst?.back ?? 0));
+    root.rotation.set(burst?.crouch ?? 0, turn, 0);
+    figure.pose({ stride: -ahead - Math.abs(aside), moving: moving * (burst?.moving ?? 1), time, plead: w.kind === 'person' ? 1 - moving : 0, hit });
   }
 
   /** Lines up one of every character in this tone, for `rehearse` to go through. */

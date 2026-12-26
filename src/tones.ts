@@ -42,6 +42,8 @@ export interface Tone {
   hardPace: number;
   /** How often a floor starts out empty, until someone comes out of a room. */
   rooms: number;
+  /** How often a monster breaks through the ceiling or the floor. */
+  breaches: number;
   /** How far into a shift monsters start dressing as guests, 0–1. */
   disguiseFrom: number;
   /** Human proportions, sculpted faces, and real shadows, in place of the cartoon style. */
@@ -97,6 +99,7 @@ export const TONES = {
     flaws: ['head', 'grin', 'neck', 'jaw'],
     hardPace: 1,
     rooms: 0,
+    breaches: 0,
     disguiseFrom: 0.3,
     lifelike: false,
     scare: { blackout: 0, gap: 0.5, shake: 0.03 },
@@ -152,6 +155,7 @@ export const TONES = {
     flaws: ['head', 'grin', 'neck', 'jaw', 'spin'],
     hardPace: 1.1,
     rooms: 0.15,
+    breaches: 0.15,
     disguiseFrom: 0.15,
     lifelike: true,
     scare: { blackout: 0.07, gap: 0.3, shake: 0.06 },
@@ -184,7 +188,7 @@ export type ToneName = keyof typeof TONES;
 
 /** A difficulty level, as it plays in this tone. */
 export function levelFor(tone: Tone, level: LevelName): Level {
-  return { ...LEVELS[level], pace: level === 'hard' ? tone.hardPace : 1, rooms: tone.rooms };
+  return { ...LEVELS[level], pace: level === 'hard' ? tone.hardPace : 1, rooms: tone.rooms, breaches: tone.breaches };
 }
 
 /** Brightness of one failing lamp, 0–1. Slow dips instead of strobing, and never fully dark. */

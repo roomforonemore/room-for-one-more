@@ -16,8 +16,20 @@ export interface Walker {
   look: number;
   /** Not part of the visible line: only comes if the doors stay open too long. */
   lurker: boolean;
-  /** For someone who comes out of a room partway down the hallway: when its door starts to open, and when they come through it. */
-  room?: { away: number; opensAt: number; outAt: number };
+  /** For someone who turns up partway down the hallway, instead of walking all of it. */
+  entrance?: Entrance;
+}
+
+export interface Entrance {
+  by: 'room' | 'ceiling' | 'floor';
+  /** Meters from the line. */
+  away: number;
+  /** When the door to a room starts to open. */
+  opensAt: number;
+  /** When they come into sight. */
+  outAt: number;
+  /** When they're all the way in, and free to go anywhere. */
+  clearAt: number;
 }
 
 export interface Floor {
@@ -63,16 +75,20 @@ const LANES = [0.72, -0.72, 0.36, -0.36];
 /** Meters from the line at a given time; negative once they are past it. */
 export function distanceAt(w: Walker, time: number): number {
   const straight = w.speed * (w.arriveAt - time);
-  if (!w.room) return straight;
-  // Waits level with the door, then gets up to speed over about half a second.
+  if (!w.entrance) return straight;
+  const { away } = w.entrance;
+  // Waits where it comes in, then gets up to speed over about half a second.
   const SOFT = 0.12;
-  const late = (straight - w.room.away) / w.speed / SOFT;
-  return w.room.away - w.speed * SOFT * Math.log1p(Math.exp(-late));
+  const late = (straight - away) / w.speed / SOFT;
+  return away - w.speed * SOFT * Math.log1p(Math.exp(-late));
 }
+
+/** Values of ?only= that ask for a way in, not a monster. */
+const ENTRANCES = ['room', 'breach'];
 
 /** How many people and monsters are waiting. The first floor is an easy start: always two people. */
 function pickLine(floor: number, rng: Rng): { people: number; monsters: number } {
-  if (only && only !== 'room') return { people: 1 + Math.floor(rng() * 2), monsters: 1 };
+  if (only && !ENTRANCES.includes(only)) return { people: 1 + Math.floor(rng() * 2), monsters: 1 };
   if (floor === 1) return { people: 2, monsters: rng() < T.firstMonsterChance ? 1 : 0 };
 
   const roll = rng();
@@ -88,14 +104,14 @@ function pickLine(floor: number, rng: Rng): { people: number; monsters: number }
 function generateRoom(number: number, hard: number, { pace = 1 }: Level, rng: Rng): Floor {
   const between = (min: number, max: number) => min + rng() * (max - min);
   const kind = rng() < 0.5 ? 'person' : 'monster';
-  const away = T.roomsAt[Math.floor(rng() * T.roomsAt.length)]!;
+  const away = T.entrances[Math.floor(rng() * T.entrances.length)]!;
   const opensAt = between(...T.roomOpens);
   const outAt = opensAt + T.roomPause;
   const speed = pace * (kind === 'person' ? between(1.3, 1.7 + hard * 0.8) : between(1.4, 1.9 + hard * 1.2));
   // Sets off down the hallway partway through stepping out into it.
   const arriveAt = outAt + T.stepOutTime * 0.65 + away / speed;
   const side = rng() < 0.5 ? -1 : 1;
-  const walkers: Walker[] = [{ id: 0, kind, arriveAt, speed, lane: side * LANES[0]!, look: rng(), lurker: false, room: { away, opensAt, outAt } }];
+  const walkers: Walker[] = [{ id: 0, kind, arriveAt, speed, lane: side * LANES[0]!, look: rng(), lurker: false, entrance: { by: 'room', away, opensAt, outAt, clearAt: outAt + T.stepOutTime } }];
   if (kind === 'person') {
     const lurks = (arriveAt + T.dawdleTime) * between(1, 1.15);
     walkers.push({ id: 1, kind: 'monster', arriveAt: lurks, speed: T.lurkerSpeed, lane: side * LANES[1]!, look: rng(), lurker: true });
@@ -106,7 +122,9 @@ function generateRoom(number: number, hard: number, { pace = 1 }: Level, rng: Rn
 export function generateFloor(number: number, shiftLength: number, level: Level, rng: Rng): Floor {
   const hard = progress(number, shiftLength);
   const between = (min: number, max: number) => min + rng() * (max - min);
-  if (only === 'room' || (number > 1 && level.rooms && rng() < level.rooms)) return generateRoom(number, hard, level, rng);
+  /** Whether something that's only on some floors is on this one. Never on the first. */
+  const has = (name: string, chance = 0) => (only ? only === name : number > 1 && chance > 0 && rng() < chance);
+  if (has('room', level.rooms)) return generateRoom(number, hard, level, rng);
   const { people, monsters } = pickLine(number, rng);
   const walkers: Walker[] = [];
   const side = rng() < 0.5 ? -1 : 1;
@@ -117,7 +135,7 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
   const add = (kind: Kind, arriveAt: number, speed: number, lurker = false) => {
     // Lines are straight in time, so if each figure starts behind the previous one
     // and arrives after it, nobody ever overtakes. Speed up as needed to guarantee that.
-    const prev = walkers.at(-1);
+    const prev = walkers.filter((w) => !w.entrance).at(-1);
     const minStart = prev ? distanceAt(prev, -T.openTime) + T.minSpacing : 0;
     const walkTime = arriveAt + T.openTime;
     const farthest = lurker ? Infinity : T.hallLength;
@@ -140,7 +158,32 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
     add('person', paced(time), pace * between(1.3, 1.7 + hard * 0.8));
   }
 
-  if (monsters > 0) {
+  if (people < LANES.length && has('breach', level.breaches)) {
+    // Comes in behind the last person and ahead of any monster, and runs from there.
+    const last = walkers.at(-1);
+    // Always the nearest place, where the light is good enough to see it.
+    const away = T.entrances[0];
+    const speed = pace * between(3.2, 4 + hard * 0.8);
+    const takes = T.breachTime + away / speed;
+    const outAt = last
+      ? Math.max(0.4, last.arriveAt + (monsterGap(level, hard) * between(1, 1.3)) / pace - takes, last.arriveAt - (away - T.breachRoom) / last.speed)
+      : between(0.5, 2);
+    const arriveAt = outAt + takes;
+    walkers.push({
+      id: walkers.length,
+      kind: 'monster',
+      arriveAt,
+      speed,
+      lane: side * LANES[walkers.length % LANES.length]!,
+      look: rng(),
+      lurker: false,
+      entrance: { by: rng() < 0.5 ? 'ceiling' : 'floor', away, opensAt: outAt, outAt, clearAt: outAt + T.breachTime },
+    });
+    if (monsters > 0 && people < 3) {
+      const slow = pace * between(1.4, 1.9 + hard * 1.2);
+      add('monster', Math.max(arriveAt + between(0.5, 1), outAt + T.breachTime + (away + T.breachRoom) / slow), slow);
+    }
+  } else if (monsters > 0) {
     if (people > 0) time += monsterGap(level, hard) * between(1, 1.3);
     time = Math.max(time, T.minReaction);
     for (let i = 0; i < monsters; i++) {

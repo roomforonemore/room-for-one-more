@@ -13,6 +13,7 @@ import { between, close, closeness, EYE_HEIGHT, faceToFace, wide } from '../src/
 import { gapingHead } from '../src/view/gape.ts';
 import { grinningHead } from '../src/view/smile.ts';
 import { boarding, intruding } from '../src/view/boarding.ts';
+import { bursting, CEILING } from '../src/view/breach.ts';
 import { emerging, roomDoor, WALL } from '../src/view/doorway.ts';
 import { blows, shutOut } from '../src/view/shutout.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
@@ -107,7 +108,7 @@ Deno.test('on Hard in truly scary, everyone sets out from the same place and wal
   assert.equal(levelFor(TONES.spooky, 'hard').pace, 1);
   for (let seed = 0; seed < 200; seed++) {
     const usual = generateFloor(5, 5, LEVELS.hard, seeded(seed)).walkers;
-    generateFloor(5, 5, { ...levelFor(TONES.scary, 'hard'), rooms: 0 }, seeded(seed)).walkers.forEach((w, i) => {
+    generateFloor(5, 5, { ...levelFor(TONES.scary, 'hard'), rooms: 0, breaches: 0 }, seeded(seed)).walkers.forEach((w, i) => {
       if (w.lurker) return;
       assert.ok(Math.abs(w.speed / usual[i]!.speed - 1.1) < 1e-9);
       assert.ok(Math.abs(distanceAt(w, -T.openTime) - distanceAt(usual[i]!, -T.openTime)) < 1e-9);
@@ -121,7 +122,7 @@ function* roomRuns(count: number): Generator<Run> {
   for (let seed = 0, found = 0; found < count; seed++) {
     const rng = seeded(seed);
     const floor = generateFloor(4, 5, level, rng);
-    if (!floor.walkers[0]!.room) continue;
+    if (floor.walkers[0]!.entrance?.by !== 'room') continue;
     found++;
     const run = new Run(5, level, rng);
     run.floor = floor;
@@ -134,10 +135,10 @@ Deno.test('in truly scary, some floors start out empty until a person or a monst
   const FLOORS = 4000;
   const level = levelFor(TONES.scary, 'normal');
   for (let seed = 0; seed < FLOORS; seed++) {
-    assert.ok(!generateFloor(1, 5, level, seeded(seed)).walkers.some((w) => w.room));
-    assert.ok(!generateFloor(3, 5, levelFor(TONES.spooky, 'normal'), seeded(seed)).walkers.some((w) => w.room));
+    assert.ok(!generateFloor(1, 5, level, seeded(seed)).walkers.some((w) => w.entrance?.by === 'room'));
+    assert.ok(!generateFloor(3, 5, levelFor(TONES.spooky, 'normal'), seeded(seed)).walkers.some((w) => w.entrance?.by === 'room'));
     const { walkers } = generateFloor(3, 5, level, seeded(seed));
-    if (!walkers[0]!.room) continue;
+    if (walkers[0]?.entrance?.by !== 'room') continue;
     assert.equal(walkers.filter((w) => !w.lurker).length, 1);
     tally[walkers[0]!.kind]++;
   }
@@ -151,9 +152,9 @@ Deno.test('shutting the doors before someone comes out of their room costs nothi
     for (const run of roomRuns(40)) {
       const [w] = run.floor.walkers;
       while (run.phase !== 'closed') {
-        if (run.phase === 'open' && run.clock > w!.room!.outAt + (early ? -0.05 : 0.05)) run.pressClose();
+        if (run.phase === 'open' && run.clock > w!.entrance!.outAt + (early ? -0.05 : 0.05)) run.pressClose();
         run.update(STEP);
-        if (early && run.cutoff !== Infinity) assert.ok(run.isInRoom(w!));
+        if (early && run.cutoff !== Infinity) assert.ok(run.isHidden(w!));
       }
       assert.equal(run.stayedIn(w!), early);
       assert.equal(run.strikes, !early && w!.kind === 'person' ? 1 : 0);
@@ -168,20 +169,71 @@ Deno.test('someone from a room comes through an open door, and walks to the line
       const w = run.floor.walkers[0]!;
       let last: { x: number; ahead: number } | null = null;
       for (let t = 0; t < 14 && run.phase !== 'riding' || run.clock < 0; t += STEP) {
-        if (run.phase === 'open' && run.clock >= w.room!.outAt + wait) run.pressClose();
+        if (run.phase === 'open' && run.clock >= w.entrance!.outAt + wait) run.pressClose();
         run.update(STEP);
         if (run.phase === 'intruded' || run.isAboard(w)) break;
-        if (run.isInRoom(w)) continue;
+        if (run.isHidden(w)) continue;
         const spot = shutOut(run, w, false);
         const now = { x: spot.x + emerging(w, run.clock).aside, ahead: spot.ahead };
         if (!last) assert.ok(Math.abs(now.x) > WALL + 0.3 && roomDoor(w, run.clock, run.cutoff) > 0.85);
         // Clear of the wall before getting far from the door.
-        if (Math.abs(now.x) > WALL - 0.3) assert.ok(Math.abs(now.ahead - T.lineDistance - w.room!.away) < 0.45);
+        if (Math.abs(now.x) > WALL - 0.3) assert.ok(Math.abs(now.ahead - T.lineDistance - w.entrance!.away) < 0.45);
         if (last && spot.hit === null) assert.ok(Math.hypot(now.x - last.x, now.ahead - last.ahead) < (w.kind === 'person' ? 0.09 : 0.14));
         last = now;
       }
       assert.ok(last);
     }
+  }
+});
+
+Deno.test('a monster that breaks in is behind the people, ahead of other monsters, and leaves time to shut the doors', () => {
+  const seen = { ceiling: 0, floor: 0, empty: 0, followed: 0 };
+  let floors = 0;
+  eachFloor((floor, level) => {
+    if (!level.breaches) return assert.ok(!floor.walkers.some((w) => w.entrance && w.entrance.by !== 'room'));
+    if (floor.number > 1) floors++;
+    const at = floor.walkers.findIndex((w) => w.entrance && w.entrance.by !== 'room');
+    if (at < 0) return;
+    assert.ok(floor.number > 1);
+    const w = floor.walkers[at]!;
+    const { by, away, outAt, clearAt } = w.entrance!;
+    if (by !== 'room') seen[by]++;
+    assert.ok(outAt >= 0.4);
+    // In sight for well over a second before it's too late.
+    assert.ok(w.arriveAt - outAt > 1.5, `${w.arriveAt - outAt}`);
+    const ahead = floor.walkers.slice(0, at);
+    const behind = floor.walkers.slice(at + 1);
+    if (ahead.length === 0) seen.empty++;
+    if (behind.length > 0) seen.followed++;
+    for (const person of ahead) {
+      assert.equal(person.kind, 'person');
+      assert.ok(distanceAt(person, outAt) <= away - T.breachRoom + 1e-9);
+      assert.ok(w.arriveAt - person.arriveAt >= level.gapMin / level.pace! - 1e-9);
+    }
+    for (const other of behind) {
+      assert.equal(other.kind, 'monster');
+      for (let time = outAt; time < w.arriveAt; time += 0.05) {
+        assert.ok(distanceAt(other, time) - distanceAt(w, time) > (time < clearAt ? T.breachRoom : 1) - 0.05, `${distanceAt(other, time)} ${distanceAt(w, time)}`);
+      }
+    }
+  });
+  const all = seen.ceiling + seen.floor;
+  assert.ok(Math.abs(all / floors - TONES.scary.breaches * (1 - TONES.scary.rooms)) < 0.015, `${all / floors}`);
+  for (const count of Object.values(seen)) assert.ok(count > all * 0.05);
+});
+
+Deno.test('a monster that breaks in starts out of sight, and ends up standing on the floor', () => {
+  for (const by of ['ceiling', 'floor'] as const) {
+    const w: Walker = { id: 0, kind: 'monster', arriveAt: 4, speed: 4, lane: 0.7, look: 0, lurker: false, entrance: { by, away: 6.65, opensAt: 1, outAt: 1, clearAt: 1 + T.breachTime } };
+    const first = bursting(w, 1)!;
+    assert.ok(by === 'ceiling' ? first.up >= CEILING : first.up < -2.4);
+    let last = first;
+    for (let clock = 1; clock < 2.2; clock += STEP) {
+      const now = bursting(w, clock)!;
+      assert.ok(Math.abs(now.up - last.up) < 0.15 && Math.abs(now.back - last.back) < 0.05);
+      last = now;
+    }
+    for (const left of [last.up, last.back, last.moving - 1, last.crouch]) assert.ok(Math.abs(left) < 1e-9);
   }
 });
 
@@ -216,7 +268,9 @@ Deno.test('nobody overtakes anyone or starts beyond the hallway', () => {
       assert.ok(w.lurker || distanceAt(w, -T.openTime) <= T.hallLength + 1e-9);
       const next = walkers[i + 1];
       if (!next) return;
-      for (let t = -T.openTime; t < w.arriveAt; t += 0.1) {
+      // Only once they're both in the hallway.
+      const from = Math.max(w.entrance?.outAt ?? -T.openTime, next.entrance?.outAt ?? -T.openTime);
+      for (let t = from; t < w.arriveAt; t += 0.1) {
         assert.ok(distanceAt(next, t) > distanceAt(w, t), `overtaken at ${t}`);
       }
     });
@@ -378,10 +432,12 @@ Deno.test('the front of the line does not hide the first monster', () => {
     const until = people.at(-1)!.arriveAt;
     let seen = 0;
     let steps = 0;
-    for (let time = 0; time <= until; time += 0.05) {
+    for (let time = Math.max(0, monster.entrance?.outAt ?? 0); time <= until; time += 0.05) {
       seen += visible(walkers, monster, time);
       steps++;
     }
+    // Something that breaks in after the last person is across has nobody in front of it.
+    if (steps === 0) return;
     assert.ok(seen / steps > 0.7, `only ${(seen / steps).toFixed(2)} visible on average`);
     assert.ok(visible(walkers, monster, until) > 0.95, `hidden at the moment that matters`);
   });

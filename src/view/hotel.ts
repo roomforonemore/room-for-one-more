@@ -3,8 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TUNING as T } from '../game/tuning.ts';
 import type { Look } from '../tones.ts';
 import { DOOR } from './boarding.ts';
+import { CEILING } from './breach.ts';
 import { WALL } from './doorway.ts';
 import { carpet, checkers, dialAngle, dialFace, wallpaper } from './patterns.ts';
+import { Wreck } from './wreck.ts';
 
 // See boarding.ts for which way is which. Meters.
 const CAR = { width: 3, height: 2.6, depth: 3 };
@@ -12,7 +14,7 @@ const CAR = { width: 3, height: 2.6, depth: 3 };
 const PANE = { width: 0.5, bottom: 0.95, top: 2 };
 /** The stretch of wall that slides past the glass between floors. */
 export const SHAFT = { length: 9.6, clear: DOOR.height + 0.15 };
-export const HALL = { width: WALL * 2, height: 2.9, length: T.hallLength + 3 };
+export const HALL = { width: WALL * 2, height: CEILING, length: T.hallLength + 3 };
 /** Pilasters down the hallway, evenly spaced so distance is easy to read. */
 const BAY = { first: -2, length: 2.5 };
 /** Every second pilaster, as far as the lights matter, holds a pair of sconces. */
@@ -29,6 +31,7 @@ export class Hotel {
   readonly line: THREE.Mesh;
   readonly lineGlow = new THREE.MeshBasicMaterial();
   readonly lamps: THREE.PointLight[] = [];
+  readonly wreck: Wreck;
   private readonly shades: THREE.MeshBasicMaterial[] = [];
   private readonly look: Look;
   /** The doors that can open, each hung on its hinges. */
@@ -46,6 +49,8 @@ export class Hotel {
     this.buildHall(fixed, wood, brass);
     this.root.add(this.merge(fixed));
     this.buildDoors(brass);
+    this.wreck = new Wreck(look);
+    this.root.add(this.wreck.root);
     this.buildShaft(brass);
     this.line = block(this.root, this.lineGlow, [HALL.width, 0.02, 0.1], [0, 0.015, -T.lineDistance]);
 
@@ -229,7 +234,7 @@ export class Hotel {
           block(leaf, wood, [0.108, tall - 0.04, 0.58], [0, y, 0.45]);
         }
         block(leaf, brass, [0.16, 0.05, 0.05], [0, 1, 0.83]);
-        const away = T.roomsAt.find((far) => Math.abs(-door - T.lineDistance - far) < 0.01);
+        const away = T.entrances.find((far) => Math.abs(-door - T.lineDistance - far) < 0.01);
         if (away === undefined) {
           leaf.position.set(wall, 0, hinge);
           into.add(leaf);

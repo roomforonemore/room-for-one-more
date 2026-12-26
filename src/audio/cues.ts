@@ -13,14 +13,14 @@ const STRIDE = 4.2;
 export function threat(run: Run): number {
   if (run.phase !== 'open' && run.phase !== 'intruded' && run.phase !== 'closing') return 0;
   const nearest = Math.min(
-    ...run.floor.walkers.filter((w) => w.kind === 'monster' && !run.isInRoom(w)).map((w) => Math.max(0, distanceAt(w, run.clock))),
+    ...run.floor.walkers.filter((w) => w.kind === 'monster' && !run.isHidden(w)).map((w) => Math.max(0, distanceAt(w, run.clock))),
   );
   return Math.max(0, 1 - nearest / THREAT_RANGE);
 }
 
 /** Meters from the doors while a figure is walking; null once it has stopped, or before it's in sight. */
 export function walkingDistance(run: Run, w: Walker): number | null {
-  if (run.isInRoom(w)) return null;
+  if (run.isHidden(w)) return null;
   const toLine = run.distanceTo(w);
   if (toLine > T.hallLength) return null;
   if (toLine > 0) return toLine + T.lineDistance + Math.abs(emerging(w, run.clock).aside);
