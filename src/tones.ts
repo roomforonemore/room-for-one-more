@@ -188,7 +188,25 @@ export type ToneName = keyof typeof TONES;
 
 /** A difficulty level, as it plays in this tone. */
 export function levelFor(tone: Tone, level: LevelName): Level {
-  return { ...LEVELS[level], pace: level === 'hard' ? tone.hardPace : 1, rooms: tone.rooms, breaches: tone.breaches };
+  const rules: Level = LEVELS[level];
+  const { pace = level === 'hard' ? tone.hardPace : 1, surprises = 1 } = rules;
+  return { ...rules, pace, rooms: tone.rooms * surprises, breaches: tone.breaches * surprises };
+}
+
+/** When the lights drop, where that happens: how often it might, how likely that is, how long for, and how bright it stays. */
+const DIM = { every: 1.8, chance: 0.5, lasts: 1 / 3, to: 0.5, fade: 0.03 };
+/** Brightness of everything, 0–1. Never twice within a second, to stay well clear of strobing. */
+export function dimming(time: number): number {
+  const slot = Math.floor(time / DIM.every);
+  const roll = (salt: number) => {
+    const x = Math.sin((slot % 9973) * 78.233 + salt * 37.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  if (roll(1) > DIM.chance) return 1;
+  // Anywhere early enough to leave a second before the next slot can start.
+  const into = time - slot * DIM.every - roll(2) * (DIM.every - DIM.lasts - 1);
+  const edge = Math.min(into, DIM.lasts - into);
+  return 1 - (1 - DIM.to) * Math.min(1, Math.max(0, edge / DIM.fade));
 }
 
 /** Brightness of one failing lamp, 0–1. Slow dips instead of strobing, and never fully dark. */

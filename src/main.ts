@@ -2,7 +2,7 @@ import { Sound } from './audio/sound.ts';
 import { floorName } from './game/floor.ts';
 import { Run } from './game/run.ts';
 import { PleaDeck } from './game/pleas.ts';
-import { TUNING as T, type LevelName } from './game/tuning.ts';
+import type { LevelName } from './game/tuning.ts';
 import {
   loadBest,
   loadCalm,
@@ -50,6 +50,7 @@ const LEVEL_NOTES: Record<LevelName, string> = {
   easy: 'Anyone past the glowing line gets in. Monsters hang back.',
   normal: 'Anyone past the glowing line gets in. Monsters follow close behind.',
   hard: 'Monsters follow close behind, and the line is hidden. Trust your gut.',
+  impossible: 'One mistake ends it, and nothing gives you time to think. Good luck.',
 };
 let run: Run | null = null;
 let shiftLength = loadShiftLength();
@@ -137,8 +138,8 @@ function updateHud(current: Run): void {
   const { phase, floor, leftBehind } = current;
   setText(floorLabel, floorName(floor.number, shiftLength));
   setText(scoreLabel, `Score: ${current.score}`);
-  setText(strikesLabel, '✕'.repeat(current.strikes) + '·'.repeat(T.maxStrikes - current.strikes));
-  strikesLabel.ariaLabel = `${current.strikes} of ${T.maxStrikes} strikes`;
+  setText(strikesLabel, '✕'.repeat(current.strikes) + '·'.repeat(current.maxStrikes - current.strikes));
+  strikesLabel.ariaLabel = `${current.strikes} of ${current.maxStrikes} ${current.maxStrikes === 1 ? 'strike' : 'strikes'}`;
   closeButton.classList.toggle('ready', phase === 'open' || (phase === 'intruded' && current.cutoff === Infinity));
   closeButton.classList.toggle('pressed', phase === 'closing' || (phase === 'intruded' && current.cutoff !== Infinity));
   setText(

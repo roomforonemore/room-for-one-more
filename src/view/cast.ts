@@ -33,7 +33,7 @@ function roll(w: Walker, salt: number): number {
 const pick = <T>(from: readonly T[], at: number) => from[Math.floor(at * from.length)]!;
 
 /** Casts everyone on a floor. No two wear the same costume, so a disguise never has its double nearby. */
-export function castFloor({ walkers, disguise }: Floor, { species, flaws, disguiseFrom }: Pick<Tone, 'species' | 'flaws' | 'disguiseFrom'>): Role[] {
+export function castFloor({ walkers, disguise, disguised: always }: Floor, { species, flaws, disguiseFrom }: Pick<Tone, 'species' | 'flaws' | 'disguiseFrom'>): Role[] {
   const offset = Math.floor(roll(walkers[0]!, 0) * COSTUMES.length);
   return walkers.map((w, i) => {
     const costume = COSTUMES[(offset + i) % COSTUMES.length]!;
@@ -45,7 +45,7 @@ export function castFloor({ walkers, disguise }: Floor, { species, flaws, disgui
     // Whatever sprints out of the dark or comes through the ceiling isn't pretending to be anybody.
     // Whatever comes out of a room always is, however early in the shift.
     const by = w.entrance?.by;
-    const disguised = by ? by === 'room' : !w.lurker && roll(w, 1) < disguiseChance(disguise, disguiseFrom);
+    const disguised = by ? by === 'room' : !w.lurker && roll(w, 1) < (always ?? disguiseChance(disguise, disguiseFrom));
     return disguised
       ? { costume, species: null, flaw: pick(flaws, roll(w, 2)) }
       : { costume, species: pick(species, roll(w, 2)), flaw: null };

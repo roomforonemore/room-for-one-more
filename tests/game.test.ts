@@ -8,7 +8,7 @@ import { distanceAt, floorName, generateFloor, type Rng, type Walker } from '../
 import { PleaDeck } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
 import { LEVELS, TUNING as T, type Level, type LevelName } from '../src/game/tuning.ts';
-import { flicker, levelFor, TONES } from '../src/tones.ts';
+import { dimming, flicker, levelFor, TONES } from '../src/tones.ts';
 import { between, close, closeness, EYE_HEIGHT, faceToFace, wide } from '../src/view/framing.ts';
 import { gapingHead } from '../src/view/gape.ts';
 import { grinningHead } from '../src/view/smile.ts';
@@ -218,7 +218,8 @@ Deno.test('a monster that breaks in is behind the people, ahead of other monster
     }
   });
   const all = seen.ceiling + seen.floor;
-  assert.ok(Math.abs(all / floors - TONES.scary.breaches * (1 - TONES.scary.rooms)) < 0.015, `${all / floors}`);
+  // Most levels at the usual rate, and one well above it.
+  assert.ok(all / floors > 0.12 && all / floors < 0.18, `${all / floors}`);
   for (const count of Object.values(seen)) assert.ok(count > all * 0.05);
 });
 
@@ -260,6 +261,44 @@ Deno.test('failing lights dip, but never go out', () => {
     for (let lamp = 0; lamp < 4; lamp++) lowest = Math.min(lowest, flicker(time, lamp, 1));
   }
   assert.ok(lowest >= 0.25 && lowest < 0.5);
+});
+
+Deno.test('the lights drop to half for a third of a second at a time, sometimes, and never strobe', () => {
+  const FRAME = 1 / 240;
+  const drops: number[] = [];
+  let dark = 0;
+  let last = 1;
+  for (let time = 0; time < 600; time += FRAME) {
+    const now = dimming(time);
+    assert.ok(now >= 0.5 && now <= 1);
+    if (now < 1 && last === 1) drops.push(time);
+    if (now < 1) dark += FRAME;
+    last = now;
+  }
+  assert.ok(Math.abs(dark / drops.length - 1 / 3) < 0.02);
+  assert.ok(drops.length > 100 && drops.length < 220);
+  drops.forEach((time, i) => assert.ok(i === 0 || time - drops[i - 1]! > 1));
+});
+
+Deno.test('Impossible ends at the first strike, disguises nearly everyone from the start, and has more surprises', () => {
+  for (const tone of Object.values(TONES)) {
+    const level = levelFor(tone, 'impossible');
+    assert.equal(play(new Run(10, level, seeded(1)), () => true).strikes, 1);
+    let [disguised, monsters, surprises, gaps] = [0, 0, 0, Infinity];
+    const FLOORS = 3000;
+    for (let seed = 0; seed < FLOORS; seed++) {
+      if (generateFloor(5, 10, level, seeded(seed)).walkers.some((w) => w.entrance?.by === 'room')) surprises++;
+      const floor = generateFloor(1, 10, level, seeded(seed));
+      const [first, monster] = [floor.walkers.findIndex((w) => w.kind === 'monster'), floor.walkers.find((w) => w.kind === 'monster')!];
+      if (monster.lurker) continue;
+      monsters++;
+      if (castFloor(floor, tone)[first]!.flaw) disguised++;
+      gaps = Math.min(gaps, monster.arriveAt - floor.walkers[first - 1]!.arriveAt);
+    }
+    assert.ok(Math.abs(disguised / monsters - 0.95) < 0.03);
+    assert.ok(gaps >= 0.6 - 1e-9 && gaps < 0.63);
+    assert.ok(Math.abs(surprises / FLOORS - (tone.rooms ? 0.25 : 0)) < 0.03);
+  }
 });
 
 Deno.test('nobody overtakes anyone or starts beyond the hallway', () => {
@@ -507,7 +546,7 @@ Deno.test('a turning head goes all the way around, one way only, and never stops
 
 Deno.test('people walk from the hallway to their spot without jumping, whenever the button is pressed', () => {
   const FRAME = 1 / 240;
-  for (const speed of [1.3, 2.5, 2.75]) {
+  for (const speed of [1.3, 2.5, 2.75, 3]) {
     for (const lane of [0.72, -0.72, 0.36, -0.36]) {
       // Pressed just as they cross, partway in, or not until they're settled.
       for (const cutoff of [5, 5.2, 5.5, 9]) {

@@ -41,6 +41,11 @@ export class Run {
     this.floor = generateFloor(1, shiftLength, level, rng);
   }
 
+  /** How many strikes end the shift. */
+  get maxStrikes(): number {
+    return this.level.strikes ?? T.maxStrikes;
+  }
+
   /** The game's only control. Returns whether the press did anything. */
   pressClose(): boolean {
     // Too late to keep out a monster that's past the line, but the doors still work.
@@ -152,7 +157,7 @@ export class Run {
         break;
       case 'closed':
         if (this.phaseTime >= this.pause) {
-          if (this.strikes >= T.maxStrikes) {
+          if (this.strikes >= this.maxStrikes) {
             this.ending = 'fired';
             this.enter('over');
           } else if (this.floor.number >= this.shiftLength) {

@@ -38,6 +38,8 @@ export interface Floor {
   walkers: Walker[];
   /** 0 = monsters are obvious, 1 = as human-looking as they get. */
   disguise: number;
+  /** How likely monsters in line are to be dressed as guests, if that doesn't go by `disguise`. */
+  disguised?: number;
   /** 0 = well lit, 1 = darkest. */
   darkness: number;
   /** Whether its monsters charge the doors when they're shut out. */
@@ -100,8 +102,13 @@ function pickLine(floor: number, rng: Rng): { people: number; monsters: number }
   return { people: total - monsters, monsters };
 }
 
+/** The one that comes if you dawdle: after `wait` seconds, fast enough to stay out of sight until the last person is in. */
+function lurk(wait: number, dawdle: number): { arriveAt: number; speed: number } {
+  return { arriveAt: wait, speed: Math.max(T.lurkerSpeed, (T.hallLength * 1.05) / dawdle) };
+}
+
 /** A hallway with nobody in it, until one of the rooms opens. */
-function generateRoom(number: number, hard: number, { pace = 1 }: Level, rng: Rng): Floor {
+function generateRoom(number: number, hard: number, { pace = 1, dawdleTime = T.dawdleTime, disguised }: Level, rng: Rng): Floor {
   const between = (min: number, max: number) => min + rng() * (max - min);
   const kind = rng() < 0.5 ? 'person' : 'monster';
   const away = T.entrances[Math.floor(rng() * T.entrances.length)]!;
@@ -113,10 +120,9 @@ function generateRoom(number: number, hard: number, { pace = 1 }: Level, rng: Rn
   const side = rng() < 0.5 ? -1 : 1;
   const walkers: Walker[] = [{ id: 0, kind, arriveAt, speed, lane: side * LANES[0]!, look: rng(), lurker: false, entrance: { by: 'room', away, opensAt, outAt, clearAt: outAt + T.stepOutTime } }];
   if (kind === 'person') {
-    const lurks = (arriveAt + T.dawdleTime) * between(1, 1.15);
-    walkers.push({ id: 1, kind: 'monster', arriveAt: lurks, speed: T.lurkerSpeed, lane: side * LANES[1]!, look: rng(), lurker: true });
+    walkers.push({ id: 1, kind: 'monster', ...lurk((arriveAt + dawdleTime) * between(1, 1.15), dawdleTime), lane: side * LANES[1]!, look: rng(), lurker: true });
   }
-  return { number, walkers, disguise: hard, darkness: hard, pounding: rng() < T.poundChance };
+  return { number, walkers, disguise: hard, disguised, darkness: hard, pounding: rng() < T.poundChance };
 }
 
 export function generateFloor(number: number, shiftLength: number, level: Level, rng: Rng): Floor {
@@ -128,7 +134,7 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
   const { people, monsters } = pickLine(number, rng);
   const walkers: Walker[] = [];
   const side = rng() < 0.5 ? -1 : 1;
-  const { pace = 1 } = level;
+  const { pace = 1, dawdleTime = T.dawdleTime, emptyDawdleTime = T.emptyDawdleTime, disguised } = level;
   /** When someone gets there if they set out from the same place, but walk at this level's pace. */
   const paced = (time: number) => (time + T.openTime) / pace - T.openTime;
 
@@ -163,7 +169,7 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
     const last = walkers.at(-1);
     // Always the nearest place, where the light is good enough to see it.
     const away = T.entrances[0];
-    const speed = pace * between(3.2, 4 + hard * 0.8);
+    const speed = Math.min(T.breachSpeed, pace * between(3.2, 4 + hard * 0.8));
     const takes = T.breachTime + away / speed;
     const outAt = last
       ? Math.max(0.4, last.arriveAt + (monsterGap(level, hard) * between(1, 1.3)) / pace - takes, last.arriveAt - (away - T.breachRoom) / last.speed)
@@ -185,15 +191,16 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
     }
   } else if (monsters > 0) {
     if (people > 0) time += monsterGap(level, hard) * between(1, 1.3);
-    time = Math.max(time, T.minReaction);
     for (let i = 0; i < monsters; i++) {
       if (i > 0) time += between(0.5, 1);
-      add('monster', paced(time), pace * between(1.4, 1.9 + hard * 1.2));
+      // Later ones are at least half a second behind, less the pace, so this never bunches them up.
+      add('monster', Math.max(paced(time), T.minReaction), pace * between(1.4, 1.9 + hard * 1.2));
     }
   } else {
-    const wait = people > 0 ? paced(time) + T.dawdleTime : T.emptyDawdleTime;
-    add('monster', wait * between(1, 1.15), T.lurkerSpeed, true);
+    const wait = (people > 0 ? paced(time) + dawdleTime : emptyDawdleTime) * between(1, 1.15);
+    const { arriveAt, speed } = lurk(wait, people > 0 ? dawdleTime : emptyDawdleTime);
+    add('monster', arriveAt, speed, true);
   }
 
-  return { number, walkers, disguise: hard, darkness: hard, pounding: rng() < T.poundChance };
+  return { number, walkers, disguise: hard, disguised, darkness: hard, pounding: rng() < T.poundChance };
 }

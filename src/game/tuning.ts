@@ -11,12 +11,36 @@ export interface Level {
   rooms?: number;
   /** How often a monster breaks through the ceiling or the floor. */
   breaches?: number;
+  /** Multiplies how often this tone has those two. */
+  surprises?: number;
+  /** How many strikes end the shift, if not the usual number. */
+  strikes?: number;
+  /** Seconds the doors can stay open after the last person, and with nobody waiting, if not the usual. */
+  dawdleTime?: number;
+  emptyDawdleTime?: number;
+  /** How likely a monster in line is to be dressed as a guest, on every floor. Otherwise it builds up over the shift. */
+  disguised?: number;
+  /** Now and then the lights drop to half for a moment. */
+  dims?: boolean;
 }
 
 export const LEVELS = {
   easy: { showLine: true, gapStart: 1.7, gapMin: 0.7 },
   normal: { showLine: true, gapStart: 1.5, gapMin: 0.4 },
   hard: { showLine: false, gapStart: 1.5, gapMin: 0.4 },
+  // The faster pace brings the gaps down to 0.6 and 0.3.
+  impossible: {
+    showLine: false,
+    gapStart: 0.72,
+    gapMin: 0.36,
+    pace: 1.2,
+    surprises: 5 / 3,
+    strikes: 1,
+    dawdleTime: 1.5,
+    emptyDawdleTime: 2.4,
+    disguised: 0.95,
+    dims: true,
+  },
 } as const satisfies Record<string, Level>;
 
 export type LevelName = keyof typeof LEVELS;
@@ -63,6 +87,8 @@ export const TUNING = {
 
   /** From a monster breaking through the ceiling or the floor to it setting off at a run. */
   breachTime: 0.75,
+  /** However fast the pace, it runs no faster than this, so it's in sight for at least 1.5 seconds. Meters per second. */
+  breachSpeed: 5.5,
   /** The least room between a monster that breaks in and the people ahead of it, or the monsters behind it. Meters. */
   breachRoom: 1.2,
 

@@ -149,6 +149,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 /* Centers the menu. Safari first places `justify-content: safe center` too low, then jumps when the start button is enabled. */
 #menu::before, #menu::after { content: ''; margin-block: auto; }
+/* When it doesn't all fit, scroll, instead of squeezing the notes until they overlap. */
+#menu > * { flex-shrink: 0; }
 #menu h1 { margin: 0; font-size: clamp(2rem, 8vw, 3.5rem); line-height: 1.1; }
 .note { max-width: 38ch; min-height: 2.6em; margin-top: -8px; font-size: 0.95rem; color: #ccc; }
 #summary { max-width: 34ch; }
@@ -173,3 +175,5 @@ fieldset label input:focus-visible + span { outline: 3px solid #fff; outline-off
   fieldset label span { padding: 6px 12px; }
   #start { padding: 10px 28px; }
 }
+/* Room to scroll the last line clear of the sound button. */
+@media (max-height: 600px) { #menu { padding-bottom: 76px; } }

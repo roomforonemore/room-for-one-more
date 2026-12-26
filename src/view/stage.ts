@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Floor, Walker } from '../game/floor.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
-import { flicker, TONES, type Tone, type ToneName } from '../tones.ts';
+import { dimming, flicker, TONES, type Tone, type ToneName } from '../tones.ts';
 import { castFloor, COSTUMES, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 import { boarding, DOOR, intruding } from './boarding.ts';
@@ -182,7 +182,10 @@ export class Stage {
     this.fog.density = lerp(...look.fogDensity, darkness);
     // In some tones the lights go out for a moment first.
     const blackout = run?.phase === 'caught' && run.phaseTime < scare.blackout;
-    this.renderer.toneMappingExposure = blackout ? 0 : look.exposure;
+    // On some levels everything goes half dark now and then, while there's a hallway to watch.
+    const watching = run?.phase === 'open' || run?.phase === 'closing' || run?.phase === 'closed';
+    const dim = watching && run.level.dims && !this.calm ? dimming(time) : 1;
+    this.renderer.toneMappingExposure = blackout ? 0 : look.exposure * dim;
 
     // The needle sweeps all the way through a ride, and the floor changes halfway.
     if (run) {
