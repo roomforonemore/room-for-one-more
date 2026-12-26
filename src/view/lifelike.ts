@@ -473,7 +473,7 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring', mouth
         })),
         sleeves: cloth(0x4b3f55),
         legs: cloth(0x2a2426),
-      }, 'old', { scale: 0.93, step: 0.7, stoop: 0.1, carry: [0, 0.6], waddle: 0.13, bob: 0.04 });
+      }, 'old', { scale: 0.93, step: 0.7, stoop: 0.1, carry: [0, 0.6], waddle: 0.06, bob: 0.04 });
       const skirt = put(b.bones.torso, form('skirt', [[-0.6, 0.24, 0.23], [-0.3, 0.222, 0.2], [-0.05, 0.19, 0.142], [0.04, 0.165, 0.112]], { folds: 0.007 }), cloth(0x2e2830));
       const silver = 0x9b9a98;
       put(b.face3d.skull, scalpHair('thin', 0.066, -0.05, 0.007), hair(silver));
