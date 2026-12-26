@@ -492,7 +492,7 @@ Deno.test('a lolling neck starts straight, goes over once, and stays there', () 
 Deno.test('a turning head goes all the way around, one way only, and keeps going', () => {
   assert.equal(spun(-1), 0);
   let last = 0;
-  for (let time = 0; time < 5; time += 1 / 60) {
+  for (let time = 0; time < 6; time += 1 / 60) {
     const now = spun(time);
     assert.ok(now >= last && now - last < 0.15);
     last = now;

@@ -290,7 +290,7 @@ const EYE_LEVEL = 1.52;
 /** How far a toppled head hangs over, in degrees. Each one lands somewhere in between. */
 export const LOLL = { least: 75, most: 99 };
 /** How a turning head goes: seconds for one time around, and seconds facing you before the next. */
-const SPIN = { turn: 1.5, rest: 0.3 };
+const SPIN = { turn: 2.2, rest: 0.3 };
 /** How far around a turning head is, in radians, this long after it started. Always the same way. */
 export function spun(since: number): number {
   const each = SPIN.turn + SPIN.rest;
