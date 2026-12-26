@@ -185,7 +185,9 @@ export class Stage {
     // On some levels everything goes half dark now and then, while there's a hallway to watch.
     const watching = run?.phase === 'open' || run?.phase === 'closing' || run?.phase === 'closed';
     const dim = watching && run.level.dims && !this.calm ? dimming(time) : 1;
-    this.renderer.toneMappingExposure = blackout ? 0 : look.exposure * dim;
+    this.renderer.toneMappingExposure = blackout ? 0 : look.exposure;
+    // Fades the finished picture toward the dark page behind it. Halving the light instead gives a different result in each tone.
+    this.renderer.domElement.style.opacity = String(dim);
 
     // The needle sweeps all the way through a ride, and the floor changes halfway.
     if (run) {

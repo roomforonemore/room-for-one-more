@@ -263,7 +263,7 @@ Deno.test('failing lights dip, but never go out', () => {
   assert.ok(lowest >= 0.25 && lowest < 0.5);
 });
 
-Deno.test('the lights drop to half for a third of a second at a time, sometimes, and never strobe', () => {
+Deno.test('the lights drop to half for half a second at a time, sometimes, and never strobe', () => {
   const FRAME = 1 / 240;
   const drops: number[] = [];
   let dark = 0;
@@ -275,7 +275,7 @@ Deno.test('the lights drop to half for a third of a second at a time, sometimes,
     if (now < 1) dark += FRAME;
     last = now;
   }
-  assert.ok(Math.abs(dark / drops.length - 1 / 3) < 0.02);
+  assert.ok(Math.abs(dark / drops.length - 1 / 2) < 0.02);
   assert.ok(drops.length > 100 && drops.length < 220);
   drops.forEach((time, i) => assert.ok(i === 0 || time - drops[i - 1]! > 1));
 });

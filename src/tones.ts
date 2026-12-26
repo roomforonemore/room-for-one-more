@@ -194,8 +194,8 @@ export function levelFor(tone: Tone, level: LevelName): Level {
 }
 
 /** When the lights drop, where that happens: how often it might, how likely that is, how long for, and how bright it stays. */
-const DIM = { every: 1.8, chance: 0.5, lasts: 1 / 3, to: 0.5, fade: 0.03 };
-/** Brightness of everything, 0–1. Never twice within a second, to stay well clear of strobing. */
+const DIM = { every: 1.8, chance: 0.5, lasts: 0.5, to: 0.5, fade: 0.03 };
+/** Brightness of the picture, 0–1. Never twice within a second, to stay well clear of strobing. */
 export function dimming(time: number): number {
   const slot = Math.floor(time / DIM.every);
   const roll = (salt: number) => {
