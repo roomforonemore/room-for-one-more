@@ -1,8 +1,8 @@
 import { LEVELS, type LevelName } from './game/tuning.ts';
 import { TONES, type ToneName } from './tones.ts';
 
-export const SHIFT_LENGTHS = [5, 10, 20, Infinity];
-const DEFAULT_LENGTH = 5;
+export const SHIFT_LENGTHS = [10, 20, Infinity];
+const DEFAULT_LENGTH = 10;
 const DEFAULT_LEVEL: LevelName = 'normal';
 const DEFAULT_TONE: ToneName = 'scary';
 

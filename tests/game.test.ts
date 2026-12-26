@@ -36,7 +36,7 @@ const EVERY_LEVEL = Object.values(TONES).flatMap((tone) => (Object.keys(LEVELS) 
 
 function eachFloor(check: (floor: ReturnType<typeof generateFloor>, level: Level) => void) {
   for (const level of EVERY_LEVEL) {
-    for (const length of [5, 10, 20, Infinity]) {
+    for (const length of [10, 20, Infinity]) {
       for (let seed = 0; seed < 150; seed++) {
         const rng = seeded(seed);
         const last = Math.min(length, 60);
@@ -278,7 +278,7 @@ Deno.test('nobody overtakes anyone or starts beyond the hallway', () => {
 });
 
 Deno.test('perfect play finishes every shift with a clean record', () => {
-  for (const length of [5, 10, 20]) {
+  for (const length of [10, 20]) {
     for (let seed = 0; seed < 40; seed++) {
       const run = play(new Run(length, LEVELS.normal, seeded(seed)), perfect);
       assert.equal(run.ending, 'finished');
