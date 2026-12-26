@@ -473,8 +473,8 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring', mouth
         })),
         sleeves: cloth(0x4b3f55),
         legs: cloth(0x2a2426),
-      }, 'old', { scale: 0.93, step: 0.3, stoop: 0.1, carry: [0, 0.6] });
-      put(b.bones.torso, form('skirt', [[-0.6, 0.24, 0.23], [-0.3, 0.222, 0.2], [-0.05, 0.19, 0.142], [0.04, 0.165, 0.112]], { folds: 0.007 }), cloth(0x2e2830));
+      }, 'old', { scale: 0.93, step: 0.7, stoop: 0.1, carry: [0, 0.6], waddle: 0.13, bob: 0.04 });
+      const skirt = put(b.bones.torso, form('skirt', [[-0.6, 0.24, 0.23], [-0.3, 0.222, 0.2], [-0.05, 0.19, 0.142], [0.04, 0.165, 0.112]], { folds: 0.007 }), cloth(0x2e2830));
       const silver = 0x9b9a98;
       put(b.face3d.skull, scalpHair('thin', 0.066, -0.05, 0.007), hair(silver));
       put(b.face3d.skull, ball(0.036), hair(silver), [0, 0.085, -0.07]);
@@ -482,7 +482,17 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring', mouth
       for (const s of [-1, 1]) put(b.face3d.skull, shared('rim', () => new THREE.TorusGeometry(0.019, 0.0014, 8, 28)), wire, [s * 0.031, 0.008, 0.086]);
       put(b.face3d.skull, shared('bridge', () => new THREE.CylinderGeometry(0.0013, 0.0013, 0.024, 6).rotateZ(Math.PI / 2)), wire, [0, 0.013, 0.09]);
       const held = put(b.elbows[1]!, form('handbag', [[-0.14, 0.05, 0.11], [-0.1, 0.055, 0.12], [0, 0.03, 0.09], [0.02, 0.01, 0.06]]), leather, [0, -0.42, 0]);
-      return { ...b, held };
+      return {
+        ...b,
+        held,
+        // Pushed out by her knees, and swinging the other way from the rest of her.
+        swish: (apart, side) => {
+          skirt.scale.z = 1 + 0.4 * apart;
+          // Hangs straight down however far she stoops.
+          skirt.rotation.x = -0.13;
+          skirt.rotation.z = -side * 1.3;
+        },
+      };
     }
   }
 }

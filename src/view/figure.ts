@@ -49,6 +49,12 @@ export interface Build {
   step?: number;
   /** Side-to-side roll with each step. */
   lurch?: number;
+  /** Rocks from foot to foot, the way stiff hips do. In radians. */
+  waddle?: number;
+  /** Meters the body rises and falls with each step. */
+  bob?: number;
+  /** For clothes that move with the legs. `apart` is 0 with the feet together, 1 at full stride. */
+  swish?: (apart: number, side: number) => void;
   /** How much the head jerks about. */
   twitch?: number;
   headTilt?: number;
@@ -296,7 +302,7 @@ const BUTT = 0.26;
 
 function animate(walker: Walker, build: Build): Figure {
   const { root, legs, torso, arms, head } = build.bones;
-  const { scale = 1, carry = [0, 0], stoop = 0, step: legSwing = 1, lurch = 0, twitch = 0, headTilt = 0, gape = 0, jaw = 1, hover = 0, rise = 0, reach = 0.35 } = build;
+  const { scale = 1, carry = [0, 0], stoop = 0, step: legSwing = 1, lurch = 0, waddle = 0, bob = 0.03, twitch = 0, headTilt = 0, gape = 0, jaw = 1, hover = 0, rise = 0, reach = 0.35 } = build;
   root.scale.multiplyScalar(scale);
   const hip = torso.position.y;
   const mouthRest = build.mouth?.scale.clone();
@@ -341,9 +347,13 @@ function animate(walker: Walker, build: Build): Figure {
       legs[0]!.rotation.x = swing * legSwing;
       legs[1]!.rotation.x = -swing * legSwing;
       if (hover) legs.forEach((leg, i) => (leg.rotation.x = (0.22 + 0.1 * Math.sin(smoothTime * 1.3 + i * 1.9)) * (1 - lunge)));
-      torso.position.y = hip + (build.glide || hover ? 0 : Math.abs(Math.cos(step)) * 0.03 * moving);
+      torso.position.y = hip + (build.glide || hover ? 0 : Math.abs(Math.cos(step)) * bob * moving);
       torso.rotation.x = lean;
-      torso.rotation.z = Math.sin(step) * lurch * moving;
+      // Over whichever foot is on the floor.
+      const over = hover ? 0 : Math.cos(step) * waddle * moving;
+      torso.rotation.z = Math.sin(step) * lurch * moving + over;
+      if (waddle && !hover) root.position.x = -over * 0.35;
+      build.swish?.(hover ? 0 : Math.abs(Math.sin(step)) * moving, over);
 
       arms.forEach((arm, i) => {
         const side = i === 0 ? -1 : 1;
@@ -367,7 +377,7 @@ function animate(walker: Walker, build: Build): Figure {
       start ??= -smoothStride;
       const walked = 1 + smoothStride / start;
       const loll = build.loll ? hang * smoothstep(walked, 0.2, 0.5) : 0;
-      head.rotation.z = (headTilt + loll) * (1 - rear) + jerk + Math.sin(time * 6 + phase) * 0.12 * plead;
+      head.rotation.z = (headTilt + loll) * (1 - rear) + jerk + Math.sin(time * 6 + phase) * 0.12 * plead - over * 0.6;
       // Early enough in the walk to leave time to notice.
       const yawn = build.gapes ? smoothstep(walked, 0.05, 0.42) : 0;
       head.rotation.x = -lean - 0.16 * yawn + 0.45 * Math.max(0, knock);
