@@ -80,17 +80,30 @@ export class Run {
   /** People shut out on this floor: 0 until the button is pressed. */
   get leftBehind(): number {
     if (this.clock <= this.cutoff) return 0;
-    return this.floor.walkers.filter((w) => w.kind === 'person' && w.arriveAt > this.cutoff).length;
+    return this.floor.walkers.filter((w) => w.kind === 'person' && w.arriveAt > this.cutoff && !this.stayedIn(w)).length;
+  }
+
+  /** The elevator was shut before they came out of their room, so they never do. */
+  stayedIn(w: Walker): boolean {
+    return w.room !== undefined && this.cutoff < w.room.outAt;
+  }
+
+  /** Out of sight behind the door of a room. */
+  isInRoom(w: Walker): boolean {
+    return w.room !== undefined && (this.clock < w.room.outAt || this.stayedIn(w));
   }
 
   /** Meters from the line for anyone on foot in the hallway; negative past it. Decides nothing, only what's seen and heard. */
   distanceTo(w: Walker): number {
-    const rushing = w.kind === 'person' && w.arriveAt > this.cutoff ? Math.max(0, this.clock - this.cutoff) : 0;
+    // Nobody can run for it until they're out of the door.
+    const from = Math.max(this.cutoff, w.room ? w.room.outAt + T.stepOutTime : 0);
+    const rushing = w.kind === 'person' && w.arriveAt > this.cutoff ? Math.max(0, this.clock - from) : 0;
     return distanceAt(w, this.clock) - rushing * T.rushSpeed;
   }
 
   /** Whether a monster goes for the doors once the button is pressed: if this floor's do, and it's near enough to make it. */
   willPound(w: Walker): boolean {
+    if (w.room && this.cutoff < w.room.outAt + T.stepOutTime) return false;
     return this.floor.pounding && w.kind === 'monster' && distanceAt(w, this.cutoff) < T.chargeRange;
   }
 

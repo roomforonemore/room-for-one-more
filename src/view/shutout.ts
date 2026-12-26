@@ -64,7 +64,7 @@ function waiting(run: Run, w: Walker, clock: number): { x: number; ahead: number
 function charge(run: Run, w: Walker, taken: boolean): { side: number; from: number; hits: number } | null {
   const shut = run.cutoff + T.closeTime;
   const free = new Map([-1, 1].map((side) => [side, run.cutoff]));
-  const left = run.floor.walkers.filter((p) => p.kind === 'person' && p.arriveAt > run.cutoff);
+  const left = run.floor.walkers.filter((p) => p.kind === 'person' && p.arriveAt > run.cutoff && !run.stayedIn(p));
   for (const p of left.slice(0, 2)) {
     if (taken) free.set(Math.sign(p.lane), shut + TAKEN_AT + 0.15);
     else free.delete(Math.sign(p.lane));

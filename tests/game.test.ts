@@ -13,6 +13,7 @@ import { between, close, closeness, EYE_HEIGHT, faceToFace, wide } from '../src/
 import { gapingHead } from '../src/view/gape.ts';
 import { grinningHead } from '../src/view/smile.ts';
 import { boarding, intruding } from '../src/view/boarding.ts';
+import { emerging, roomDoor, WALL } from '../src/view/doorway.ts';
 import { blows, shutOut } from '../src/view/shutout.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
 import { createFigure, LOLL, spun } from '../src/view/figure.ts';
@@ -106,11 +107,81 @@ Deno.test('on Hard in truly scary, everyone sets out from the same place and wal
   assert.equal(levelFor(TONES.spooky, 'hard').pace, 1);
   for (let seed = 0; seed < 200; seed++) {
     const usual = generateFloor(5, 5, LEVELS.hard, seeded(seed)).walkers;
-    generateFloor(5, 5, levelFor(TONES.scary, 'hard'), seeded(seed)).walkers.forEach((w, i) => {
+    generateFloor(5, 5, { ...levelFor(TONES.scary, 'hard'), rooms: 0 }, seeded(seed)).walkers.forEach((w, i) => {
       if (w.lurker) return;
       assert.ok(Math.abs(w.speed / usual[i]!.speed - 1.1) < 1e-9);
       assert.ok(Math.abs(distanceAt(w, -T.openTime) - distanceAt(usual[i]!, -T.openTime)) < 1e-9);
     });
+  }
+});
+
+/** Runs on a floor where someone comes out of a room, one for each seed. */
+function* roomRuns(count: number): Generator<Run> {
+  const level = levelFor(TONES.scary, 'hard');
+  for (let seed = 0, found = 0; found < count; seed++) {
+    const rng = seeded(seed);
+    const floor = generateFloor(4, 5, level, rng);
+    if (!floor.walkers[0]!.room) continue;
+    found++;
+    const run = new Run(5, level, rng);
+    run.floor = floor;
+    yield run;
+  }
+}
+
+Deno.test('in truly scary, some floors start out empty until a person or a monster comes out of a room', () => {
+  const tally = { person: 0, monster: 0 };
+  const FLOORS = 4000;
+  const level = levelFor(TONES.scary, 'normal');
+  for (let seed = 0; seed < FLOORS; seed++) {
+    assert.ok(!generateFloor(1, 5, level, seeded(seed)).walkers.some((w) => w.room));
+    assert.ok(!generateFloor(3, 5, levelFor(TONES.spooky, 'normal'), seeded(seed)).walkers.some((w) => w.room));
+    const { walkers } = generateFloor(3, 5, level, seeded(seed));
+    if (!walkers[0]!.room) continue;
+    assert.equal(walkers.filter((w) => !w.lurker).length, 1);
+    tally[walkers[0]!.kind]++;
+  }
+  const all = tally.person + tally.monster;
+  assert.ok(Math.abs(all / FLOORS - TONES.scary.rooms) < 0.02);
+  assert.ok(Math.abs(tally.person / all - 0.5) < 0.08);
+});
+
+Deno.test('shutting the doors before someone comes out of their room costs nothing, and after that it does', () => {
+  for (const early of [true, false]) {
+    for (const run of roomRuns(40)) {
+      const [w] = run.floor.walkers;
+      while (run.phase !== 'closed') {
+        if (run.phase === 'open' && run.clock > w!.room!.outAt + (early ? -0.05 : 0.05)) run.pressClose();
+        run.update(STEP);
+        if (early && run.cutoff !== Infinity) assert.ok(run.isInRoom(w!));
+      }
+      assert.equal(run.stayedIn(w!), early);
+      assert.equal(run.strikes, !early && w!.kind === 'person' ? 1 : 0);
+      if (early) assert.equal(roomDoor(w!, run.clock, run.cutoff), 0);
+    }
+  }
+});
+
+Deno.test('someone from a room comes through an open door, and walks to the line without jumping', () => {
+  for (const wait of [Infinity, 0.02, 0.4, 1.2]) {
+    for (const run of roomRuns(40)) {
+      const w = run.floor.walkers[0]!;
+      let last: { x: number; ahead: number } | null = null;
+      for (let t = 0; t < 14 && run.phase !== 'riding' || run.clock < 0; t += STEP) {
+        if (run.phase === 'open' && run.clock >= w.room!.outAt + wait) run.pressClose();
+        run.update(STEP);
+        if (run.phase === 'intruded' || run.isAboard(w)) break;
+        if (run.isInRoom(w)) continue;
+        const spot = shutOut(run, w, false);
+        const now = { x: spot.x + emerging(w, run.clock).aside, ahead: spot.ahead };
+        if (!last) assert.ok(Math.abs(now.x) > WALL + 0.3 && roomDoor(w, run.clock, run.cutoff) > 0.85);
+        // Clear of the wall before getting far from the door.
+        if (Math.abs(now.x) > WALL - 0.3) assert.ok(Math.abs(now.ahead - T.lineDistance - w.room!.away) < 0.45);
+        if (last && spot.hit === null) assert.ok(Math.hypot(now.x - last.x, now.ahead - last.ahead) < (w.kind === 'person' ? 0.09 : 0.14));
+        last = now;
+      }
+      assert.ok(last);
+    }
   }
 });
 
@@ -161,6 +232,12 @@ Deno.test('perfect play finishes every shift with a clean record', () => {
       assert.equal(run.floor.number, length);
       assert.equal(run.strikes, 0);
     }
+  }
+});
+
+Deno.test('perfect play works in every mood and difficulty', () => {
+  for (const level of EVERY_LEVEL) {
+    for (let seed = 0; seed < 40; seed++) assert.equal(play(new Run(10, level, seeded(seed)), perfect).score, 10);
   }
 });
 

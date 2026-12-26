@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TUNING as T } from '../game/tuning.ts';
 import type { Look } from '../tones.ts';
 import { DOOR } from './boarding.ts';
+import { WALL } from './doorway.ts';
 import { carpet, checkers, dialAngle, dialFace, wallpaper } from './patterns.ts';
 
 // See boarding.ts for which way is which. Meters.
@@ -11,7 +12,7 @@ const CAR = { width: 3, height: 2.6, depth: 3 };
 const PANE = { width: 0.5, bottom: 0.95, top: 2 };
 /** The stretch of wall that slides past the glass between floors. */
 export const SHAFT = { length: 9.6, clear: DOOR.height + 0.15 };
-export const HALL = { width: 3.6, height: 2.9, length: T.hallLength + 3 };
+export const HALL = { width: WALL * 2, height: 2.9, length: T.hallLength + 3 };
 /** Pilasters down the hallway, evenly spaced so distance is easy to read. */
 const BAY = { first: -2, length: 2.5 };
 /** Every second pilaster, as far as the lights matter, holds a pair of sconces. */
@@ -30,6 +31,8 @@ export class Hotel {
   readonly lamps: THREE.PointLight[] = [];
   private readonly shades: THREE.MeshBasicMaterial[] = [];
   private readonly look: Look;
+  /** The doors that can open, each hung on its hinges. */
+  private readonly rooms: { away: number; side: number; door: THREE.Group }[] = [];
   private readonly needle = new THREE.Group();
   private readonly dial: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly owned: { dispose(): void }[] = [];
@@ -80,6 +83,14 @@ export class Hotel {
   /** Dims the car's dial along with its lights. */
   lightDial(brightness: number): void {
     this.dial.material.color.setScalar(brightness);
+  }
+
+  /** Swings one room's door into the hallway, `open` from 0 to 1, and shuts the rest. */
+  openRoom(guest: { away: number; side: number; open: number } | null): void {
+    for (const { away, side, door } of this.rooms) {
+      const open = guest && guest.away === away && guest.side === side ? guest.open : 0;
+      door.rotation.y = -side * open * 1.75;
+    }
   }
 
   /** Sets one pair of sconces and the light they cast. */
@@ -165,6 +176,7 @@ export class Hotel {
     const middle = DOOR.z - length / 2;
     const paper = this.print(wallpaper(this.look), this.look.grime ? 8 : 32, this.look.grime ? 1 : 3.7);
     const plaster = this.paint(this.look.hallCeiling);
+    const dark = new THREE.MeshBasicMaterial({ color: 0x010101 });
 
     block(into, wood, [width, 0.1, length], [0, -0.05, middle]);
     block(into, plaster, [width, 0.1, length], [0, height + 0.05, middle]);
@@ -208,12 +220,27 @@ export class Hotel {
         const door = z - BAY.length / 2;
         if (door < -length + 1) continue;
         block(into, brass, [0.07, 2.12, 1.02], [wall, 1.06, door]);
-        block(into, wood, [0.1, 2.05, 0.9], [wall, 1.025, door]);
+        // Hung on the far side, so an open one doesn't hide who's coming out.
+        const hinge = door - 0.45;
+        const leaf = new THREE.Group();
+        block(leaf, wood, [0.1, 2.05, 0.9], [0, 1.025, 0.45]);
         for (const [y, tall] of [[0.55, 0.7], [1.45, 0.75]] as const) {
-          block(into, brass, [0.104, tall, 0.62], [wall, y, door]);
-          block(into, wood, [0.108, tall - 0.04, 0.58], [wall, y, door]);
+          block(leaf, brass, [0.104, tall, 0.62], [0, y, 0.45]);
+          block(leaf, wood, [0.108, tall - 0.04, 0.58], [0, y, 0.45]);
         }
-        block(into, brass, [0.16, 0.05, 0.05], [wall, 1, door + 0.38]);
+        block(leaf, brass, [0.16, 0.05, 0.05], [0, 1, 0.83]);
+        const away = T.roomsAt.find((far) => Math.abs(-door - T.lineDistance - far) < 0.01);
+        if (away === undefined) {
+          leaf.position.set(wall, 0, hinge);
+          into.add(leaf);
+          continue;
+        }
+        const swinging = this.merge(leaf);
+        swinging.position.set(wall, 0, hinge);
+        this.rooms.push({ away, side: s, door: swinging });
+        this.root.add(swinging);
+        // No light in the room. This covers the wall and the rail that run on behind the door.
+        block(into, dark, [0.092, 2.05, 0.9], [wall, 1.025, door]);
       }
     }
 

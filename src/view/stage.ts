@@ -8,6 +8,7 @@ import { castFloor, COSTUMES, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 import { boarding, DOOR, intruding } from './boarding.ts';
 import { between, close, closeness, EYE_HEIGHT, faceToFace, isTall, wide, type Frame } from './framing.ts';
+import { emerging, roomDoor } from './doorway.ts';
 import { Hotel, SHAFT } from './hotel.ts';
 import { impact, shutOut } from './shutout.ts';
 
@@ -134,6 +135,9 @@ export class Stage {
     this.atWindow = null;
     if (run) run.floor.walkers.forEach((w, i) => this.placeFigure(run, w, this.figures[i]!, time));
 
+    const guest = run?.floor.walkers.find((w) => w.room);
+    this.hotel.openRoom(guest ? { away: guest.room!.away, side: Math.sign(guest.lane), open: roomDoor(guest, run!.clock, run!.cutoff) } : null);
+
     // Blows from outside rattle the doors in their track, and force the seam open a crack.
     const rattle = this.shake * Math.sin(time * 95);
     doors.forEach((door, i) => {
@@ -232,10 +236,11 @@ export class Stage {
       this.shake = Math.max(this.shake, impact(hit));
       this.atWindow = x;
     }
-    root.visible = distance <= T.hallLength + 0.01;
-    root.position.set(x, up, -ahead);
-    root.rotation.y = 0;
-    figure.pose({ stride: -ahead, moving, time, plead: w.kind === 'person' ? 1 - moving : 0, hit });
+    const { aside, turn } = emerging(w, run.clock);
+    root.visible = distance <= T.hallLength + 0.01 && !run.isInRoom(w);
+    root.position.set(x + aside, up, -ahead);
+    root.rotation.y = turn;
+    figure.pose({ stride: -ahead - Math.abs(aside), moving, time, plead: w.kind === 'person' ? 1 - moving : 0, hit });
   }
 
   /** Lines up one of every character in this tone, for `rehearse` to go through. */

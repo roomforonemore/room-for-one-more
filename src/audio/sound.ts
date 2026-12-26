@@ -2,6 +2,7 @@ import type { Walker } from '../game/floor.ts';
 import type { Phase, Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
 import { TAKEN_AT, TONES, type Tone, type ToneName } from '../tones.ts';
+import { roomDoor } from '../view/doorway.ts';
 import { blows, isHeadbutt, shutOut } from '../view/shutout.ts';
 import { footfalls, threat, walkingDistance } from './cues.ts';
 import { CHORDS, frequency, MELODY, STEPS_PER_BAR } from './tune.ts';
@@ -115,6 +116,8 @@ class Mix {
   private taken = false;
   /** Whether the doors have been heard shutting on a monster that's already in. */
   private trapped = false;
+  /** Whether a room's door has been heard opening on this floor. */
+  private roomHeard = false;
   /** Blows on the doors heard so far, by whoever is landing them. */
   private struck = new Map<Walker, number>();
   /** Air moving through the hallway, in tones that have no music to fill the quiet. */
@@ -242,6 +245,11 @@ class Mix {
       this.shutting();
       this.thunk(T.closeTime);
     }
+    const guest = run.floor.walkers.find((w) => w.room);
+    if (guest && !this.roomHeard && run.phase !== 'riding' && roomDoor(guest, run.clock, run.cutoff) > 0) {
+      this.roomHeard = true;
+      this.unlatch(this.beside(guest, guest.room!.away));
+    }
     this.playWalkers(run);
     this.playBlows(run);
     if (run.phase === 'riding' && this.ctx.currentTime > this.nextCreak) {
@@ -254,6 +262,7 @@ class Mix {
     switch (run.phase) {
       case 'riding':
         this.taken = false;
+        this.roomHeard = false;
         this.struck.clear();
         this.steps.clear();
         this.growled.clear();
@@ -551,6 +560,18 @@ class Mix {
   private rumble(length: number): void {
     this.hiss({ length, gain: 0.5, freq: 160, filter: 'lowpass', attack: 0.08 });
     this.hiss({ length, gain: 0.05, freq: 1800, to: 1300, q: 4, attack: 0.1 });
+  }
+
+  /** The latch of a room's door, then its hinges. */
+  private unlatch(out: AudioNode): void {
+    this.hiss({ length: 0.05, gain: 0.7, freq: 2100, q: 2, out });
+    this.tone({ freq: 210, to: 120, length: 0.08, gain: 0.5, type: 'triangle', out });
+    const hinge = this.ctx.createBiquadFilter();
+    hinge.type = 'bandpass';
+    hinge.frequency.value = 1150;
+    hinge.Q.value = 6;
+    hinge.connect(out);
+    this.tone({ freq: 58, to: 105, length: 0.75, gain: 1, type: 'sawtooth', at: 0.08, attack: 0.2, out: hinge });
   }
 
   private creak(): void {
