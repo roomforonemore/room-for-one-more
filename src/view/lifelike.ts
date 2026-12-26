@@ -524,7 +524,10 @@ function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
   }
   if (flaw === 'spin') {
     build.spins = true;
+    build.swells = face3d.skull;
     build.twitch = 0;
+    // Its head is bigger by the time it gets here.
+    build.face = { height: 1.55 * scale, depth: 0.235 * scale };
   }
   if (flaw === 'jaw') {
     build.gapes = true;

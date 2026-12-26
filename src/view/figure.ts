@@ -63,6 +63,8 @@ export interface Build {
   loll?: boolean;
   /** Partway down the hallway the head starts turning, all the way around, over and over. */
   spins?: boolean;
+  /** Grows as the head turns: all of the head but the neck, which would come through the collar. */
+  swells?: THREE.Object3D;
   /** No bob in the walk, as if there were no feet. */
   glide?: boolean;
   /** Meters off the floor, feet dangling. */
@@ -289,13 +291,15 @@ function skip(time: number, seed: number, ahead: number): { x: number; z: number
 const EYE_LEVEL = 1.52;
 /** How far a toppled head hangs over, in degrees. Each one lands somewhere in between. */
 export const LOLL = { least: 75, most: 99 };
-/** How a turning head goes: seconds for one time around, and seconds facing you before the next. */
-const SPIN = { turn: 2.2, rest: 0.3 };
+/** How a turning head goes: seconds for one time around, and seconds to get up to speed. It never stops. */
+const SPIN = { turn: 1.83, start: 0.4 };
+/** How much bigger a turning head gets, over its first time around. */
+const SWELL = 0.3;
 /** How far around a turning head is, in radians, this long after it started. Always the same way. */
 export function spun(since: number): number {
-  const each = SPIN.turn + SPIN.rest;
-  const turns = Math.floor(since / each);
-  return since <= 0 ? 0 : (turns + smoothstep((since - turns * each) / SPIN.turn, 0, 1)) * Math.PI * 2;
+  const { turn, start } = SPIN;
+  const time = Math.max(0, since);
+  return (time < start ? (time * time) / (2 * start) : time - start / 2) * ((Math.PI * 2) / turn);
 }
 /** How far a body tips forward to headbutt something, in radians. */
 const BUTT = 0.26;
@@ -309,6 +313,7 @@ function animate(walker: Walker, build: Build): Figure {
   const phase = walker.look * 6;
   /** How far from the doors it was when first seen. */
   let start: number | undefined;
+  const swellRest = build.swells && { scale: build.swells.scale.x, y: build.swells.position.y };
   /** When its head started turning. */
   let spinFrom: number | undefined;
   const hang = (walker.look < 0.5 ? -1 : 1) * THREE.MathUtils.degToRad(lerp(LOLL.least, LOLL.most, noise(walker.look * 53 + 5)));
@@ -386,6 +391,12 @@ function animate(walker: Walker, build: Build): Figure {
       head.rotation.y = build.backward ? Math.PI * facing : 0;
       if (build.spins && walked > 0.15) {
         spinFrom ??= smoothTime;
+        if (build.swells && swellRest) {
+          const swell = SWELL * smoothstep(smoothTime - spinFrom, 0, SPIN.turn);
+          build.swells.scale.setScalar(swellRest.scale * (1 + swell));
+          // Up as well as out, to keep the chin off the chest.
+          build.swells.position.y = swellRest.y + 0.1 * swell;
+        }
         // The short way back, whichever that is.
         const around = spun(smoothTime - spinFrom) % (Math.PI * 2);
         head.rotation.y = Math.sign(hang) * (around > Math.PI ? around - Math.PI * 2 : around) * facing;
