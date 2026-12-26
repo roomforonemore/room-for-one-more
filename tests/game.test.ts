@@ -379,6 +379,9 @@ Deno.test('people look like people, and every monster has exactly one thing wron
         const wrong = [role.species, role.flaw].filter(Boolean).length;
         assert.equal(wrong, floor.walkers[i]!.kind === 'monster' ? 1 : 0);
         if (role.species) assert.ok((tone.species as readonly string[]).includes(role.species));
+        const by = floor.walkers[i]!.entrance?.by;
+        if (by === 'room') assert.equal(role.species, null);
+        else if (by) assert.equal(role.flaw, null);
         if (role.flaw) assert.ok((tone.flaws as readonly string[]).includes(role.flaw));
       });
       assert.equal(new Set(roles.map((r) => r.costume)).size, roles.length);

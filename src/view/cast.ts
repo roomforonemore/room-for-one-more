@@ -43,8 +43,9 @@ export function castFloor({ walkers, disguise }: Floor, { species, flaws, disgui
     const chosen = species.find((name) => name === only);
     if (chosen) return { costume, species: chosen, flaw: null };
     // Whatever sprints out of the dark or comes through the ceiling isn't pretending to be anybody.
-    const breaksIn = w.entrance !== undefined && w.entrance.by !== 'room';
-    const disguised = !w.lurker && !breaksIn && roll(w, 1) < disguiseChance(disguise, disguiseFrom);
+    // Whatever comes out of a room always is, however early in the shift.
+    const by = w.entrance?.by;
+    const disguised = by ? by === 'room' : !w.lurker && roll(w, 1) < disguiseChance(disguise, disguiseFrom);
     return disguised
       ? { costume, species: null, flaw: pick(flaws, roll(w, 2)) }
       : { costume, species: pick(species, roll(w, 2)), flaw: null };
