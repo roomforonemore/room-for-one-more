@@ -4,7 +4,7 @@ import type { Floor, Walker } from '../game/floor.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
 import { flicker, TONES, type Tone, type ToneName } from '../tones.ts';
-import { castFloor, COSTUMES, FLAWS, type Role } from './cast.ts';
+import { castFloor, COSTUMES, type Role } from './cast.ts';
 import { createFigure, type Figure } from './figure.ts';
 import { boarding, DOOR, intruding } from './boarding.ts';
 import { between, close, closeness, EYE_HEIGHT, faceToFace, isTall, wide, type Frame } from './framing.ts';
@@ -240,12 +240,12 @@ export class Stage {
 
   /** Lines up one of every character in this tone, for `rehearse` to go through. */
   private scheduleRehearsal(): void {
-    const { species } = this.tone;
+    const { species, flaws } = this.tone;
     const costume = COSTUMES[0];
     this.waiting = [
       ...COSTUMES.map((each) => ({ costume: each, species: null, flaw: null })),
       ...species.map((each) => ({ costume, species: each, flaw: null })),
-      ...FLAWS.map((each) => ({ costume, species: null, flaw: each })),
+      ...flaws.map((each) => ({ costume, species: null, flaw: each })),
     ];
   }
 

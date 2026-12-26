@@ -512,6 +512,10 @@ function buildGuest(costume: Costume, look: number, flaw: Role['flaw']): Build {
     build.loll = true;
     build.twitch = 0;
   }
+  if (flaw === 'spin') {
+    build.spins = true;
+    build.twitch = 0;
+  }
   if (flaw === 'jaw') {
     build.gapes = true;
     build.jaw = 1.15;

@@ -1,3 +1,5 @@
+import type { Flaw } from './view/cast.ts';
+
 /** A tone changes how the game looks, sounds, and reads. It never changes the rules or the timing. */
 
 /** Two values: at the start of a shift, and at the end. */
@@ -33,6 +35,8 @@ export interface Look {
 export interface Tone {
   look: Look;
   species: readonly Species[];
+  /** What can be wrong with a monster dressed as a guest. */
+  flaws: readonly Flaw[];
   /** How far into a shift monsters start dressing as guests, 0–1. */
   disguiseFrom: number;
   /** Human proportions, sculpted faces, and real shadows, in place of the cartoon style. */
@@ -85,6 +89,7 @@ export const TONES = {
       exposure: 1.15,
     },
     species: ['lanky', 'zombie', 'chomper'],
+    flaws: ['head', 'grin', 'neck', 'jaw'],
     disguiseFrom: 0.3,
     lifelike: false,
     scare: { blackout: 0, gap: 0.5, shake: 0.03 },
@@ -137,6 +142,7 @@ export const TONES = {
       exposure: 1.25,
     },
     species: ['faceless', 'crawler', 'widow'],
+    flaws: ['head', 'grin', 'neck', 'jaw', 'spin'],
     disguiseFrom: 0.15,
     lifelike: true,
     scare: { blackout: 0.07, gap: 0.3, shake: 0.06 },

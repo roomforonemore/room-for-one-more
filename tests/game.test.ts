@@ -15,7 +15,7 @@ import { grinningHead } from '../src/view/smile.ts';
 import { boarding, intruding } from '../src/view/boarding.ts';
 import { blows, shutOut } from '../src/view/shutout.ts';
 import { castFloor, disguiseChance, type Flaw } from '../src/view/cast.ts';
-import { createFigure, LOLL } from '../src/view/figure.ts';
+import { createFigure, LOLL, spun } from '../src/view/figure.ts';
 
 const STEP = 1 / 120;
 
@@ -232,6 +232,7 @@ Deno.test('people look like people, and every monster has exactly one thing wron
         const wrong = [role.species, role.flaw].filter(Boolean).length;
         assert.equal(wrong, floor.walkers[i]!.kind === 'monster' ? 1 : 0);
         if (role.species) assert.ok((tone.species as readonly string[]).includes(role.species));
+        if (role.flaw) assert.ok((tone.flaws as readonly string[]).includes(role.flaw));
       });
       assert.equal(new Set(roles.map((r) => r.costume)).size, roles.length);
     });
@@ -337,6 +338,17 @@ Deno.test('a lolling neck starts straight, goes over once, and stays there', () 
   const [least, most] = [Math.min(...angles), Math.max(...angles)];
   assert.ok(least >= LOLL.least - 0.1 && least < LOLL.least + 4, `least ${least}`);
   assert.ok(most <= LOLL.most + 0.1 && most > LOLL.most - 4, `most ${most}`);
+});
+
+Deno.test('a turning head goes all the way around, one way only, and keeps going', () => {
+  assert.equal(spun(-1), 0);
+  let last = 0;
+  for (let time = 0; time < 5; time += 1 / 60) {
+    const now = spun(time);
+    assert.ok(now >= last && now - last < 0.15);
+    last = now;
+  }
+  assert.ok(last > Math.PI * 4);
 });
 
 Deno.test('people walk from the hallway to their spot without jumping, whenever the button is pressed', () => {

@@ -55,6 +55,8 @@ export interface Build {
   backward?: boolean;
   /** Partway down the hallway the head topples to one side, well past where a neck stops, and stays there. */
   loll?: boolean;
+  /** Partway down the hallway the head starts turning, all the way around, over and over. */
+  spins?: boolean;
   /** No bob in the walk, as if there were no feet. */
   glide?: boolean;
   /** Meters off the floor, feet dangling. */
@@ -281,6 +283,14 @@ function skip(time: number, seed: number, ahead: number): { x: number; z: number
 const EYE_LEVEL = 1.52;
 /** How far a toppled head hangs over, in degrees. Each one lands somewhere in between. */
 export const LOLL = { least: 75, most: 99 };
+/** How a turning head goes: seconds for one time around, and seconds facing you before the next. */
+const SPIN = { turn: 1.5, rest: 0.3 };
+/** How far around a turning head is, in radians, this long after it started. Always the same way. */
+export function spun(since: number): number {
+  const each = SPIN.turn + SPIN.rest;
+  const turns = Math.floor(since / each);
+  return since <= 0 ? 0 : (turns + smoothstep((since - turns * each) / SPIN.turn, 0, 1)) * Math.PI * 2;
+}
 /** How far a body tips forward to headbutt something, in radians. */
 const BUTT = 0.26;
 
@@ -293,6 +303,8 @@ function animate(walker: Walker, build: Build): Figure {
   const phase = walker.look * 6;
   /** How far from the doors it was when first seen. */
   let start: number | undefined;
+  /** When its head started turning. */
+  let spinFrom: number | undefined;
   const hang = (walker.look < 0.5 ? -1 : 1) * THREE.MathUtils.degToRad(lerp(LOLL.least, LOLL.most, noise(walker.look * 53 + 5)));
   const face = build.face ?? { height: (HUMAN.face - 0.04) * scale, depth: 0.2 * scale };
   // Far enough back that a head swung at the glass stops against it.
@@ -360,7 +372,14 @@ function animate(walker: Walker, build: Build): Figure {
       const yawn = build.gapes ? smoothstep(walked, 0.05, 0.42) : 0;
       head.rotation.x = -lean - 0.16 * yawn + 0.45 * Math.max(0, knock);
       // A backward head comes around to look at you, once it's too late.
-      head.rotation.y = build.backward ? Math.PI * (1 - Math.min(1, Math.max(lunge, banging) * 1.6)) : 0;
+      const facing = 1 - Math.min(1, Math.max(lunge, banging) * 1.6);
+      head.rotation.y = build.backward ? Math.PI * facing : 0;
+      if (build.spins && walked > 0.15) {
+        spinFrom ??= smoothTime;
+        // The short way back, whichever that is.
+        const around = spun(smoothTime - spinFrom) % (Math.PI * 2);
+        head.rotation.y = Math.sign(hang) * (around > Math.PI ? around - Math.PI * 2 : around) * facing;
+      }
 
       build.gait?.({ stride: smoothStride, moving, time: smoothTime, lunge: rear, hit });
       build.knees?.forEach((knee, i) => {

@@ -6,7 +6,7 @@ export const COSTUMES = ['bellhop', 'socialite', 'businessman', 'kid', 'tourist'
 export type Costume = (typeof COSTUMES)[number];
 
 /** The one thing wrong with a monster dressed as a guest. */
-export const FLAWS = ['head', 'grin', 'neck', 'jaw'] as const;
+export const FLAWS = ['head', 'grin', 'neck', 'jaw', 'spin'] as const;
 export type Flaw = (typeof FLAWS)[number];
 
 /** Who a walker appears to be. People have neither a species nor a flaw; monsters have exactly one. */
@@ -33,19 +33,19 @@ function roll(w: Walker, salt: number): number {
 const pick = <T>(from: readonly T[], at: number) => from[Math.floor(at * from.length)]!;
 
 /** Casts everyone on a floor. No two wear the same costume, so a disguise never has its double nearby. */
-export function castFloor({ walkers, disguise }: Floor, { species, disguiseFrom }: Pick<Tone, 'species' | 'disguiseFrom'>): Role[] {
+export function castFloor({ walkers, disguise }: Floor, { species, flaws, disguiseFrom }: Pick<Tone, 'species' | 'flaws' | 'disguiseFrom'>): Role[] {
   const offset = Math.floor(roll(walkers[0]!, 0) * COSTUMES.length);
   return walkers.map((w, i) => {
     const costume = COSTUMES[(offset + i) % COSTUMES.length]!;
     if (w.kind === 'person') return { costume, species: null, flaw: null };
-    const flaw = FLAWS.find((name) => name === only);
+    const flaw = flaws.find((name) => name === only);
     if (flaw) return { costume, species: null, flaw };
     const chosen = species.find((name) => name === only);
     if (chosen) return { costume, species: chosen, flaw: null };
     // The one that comes sprinting out of the dark isn't pretending to be anybody.
     const disguised = !w.lurker && roll(w, 1) < disguiseChance(disguise, disguiseFrom);
     return disguised
-      ? { costume, species: null, flaw: pick(FLAWS, roll(w, 2)) }
+      ? { costume, species: null, flaw: pick(flaws, roll(w, 2)) }
       : { costume, species: pick(species, roll(w, 2)), flaw: null };
   });
 }
