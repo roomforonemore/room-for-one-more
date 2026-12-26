@@ -83,6 +83,9 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
   const { people, monsters } = pickLine(number, rng);
   const walkers: Walker[] = [];
   const side = rng() < 0.5 ? -1 : 1;
+  const { pace = 1 } = level;
+  /** When someone gets there if they set out from the same place, but walk at this level's pace. */
+  const paced = (time: number) => (time + T.openTime) / pace - T.openTime;
 
   const add = (kind: Kind, arriveAt: number, speed: number, lurker = false) => {
     // Lines are straight in time, so if each figure starts behind the previous one
@@ -107,7 +110,7 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
   let time = between(2.2, 3.4) - hard * 0.7;
   for (let i = 0; i < people; i++) {
     if (i > 0) time += between(closest, widest);
-    add('person', time, between(1.3, 1.7 + hard * 0.8));
+    add('person', paced(time), pace * between(1.3, 1.7 + hard * 0.8));
   }
 
   if (monsters > 0) {
@@ -115,10 +118,10 @@ export function generateFloor(number: number, shiftLength: number, level: Level,
     time = Math.max(time, T.minReaction);
     for (let i = 0; i < monsters; i++) {
       if (i > 0) time += between(0.5, 1);
-      add('monster', time, between(1.4, 1.9 + hard * 1.2));
+      add('monster', paced(time), pace * between(1.4, 1.9 + hard * 1.2));
     }
   } else {
-    const wait = people > 0 ? time + T.dawdleTime : T.emptyDawdleTime;
+    const wait = people > 0 ? paced(time) + T.dawdleTime : T.emptyDawdleTime;
     add('monster', wait * between(1, 1.15), T.lurkerSpeed, true);
   }
 

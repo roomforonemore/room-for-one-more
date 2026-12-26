@@ -5,6 +5,8 @@ export interface Level {
   /** Time between the last person and the first monster: starts wide, shrinks to the minimum by the end. */
   gapStart: number;
   gapMin: number;
+  /** How fast everyone walks, where 1 is normal. Faster walking also closes the gaps between them. */
+  pace?: number;
 }
 
 export const LEVELS = {

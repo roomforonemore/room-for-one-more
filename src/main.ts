@@ -2,7 +2,7 @@ import { Sound } from './audio/sound.ts';
 import { floorName } from './game/floor.ts';
 import { Run } from './game/run.ts';
 import { PleaDeck } from './game/pleas.ts';
-import { LEVELS, TUNING as T, type LevelName } from './game/tuning.ts';
+import { TUNING as T, type LevelName } from './game/tuning.ts';
 import {
   loadBest,
   loadCalm,
@@ -19,7 +19,7 @@ import {
   type Shift,
 } from './settings.ts';
 import { only } from './testing.ts';
-import { TONES, type ToneName } from './tones.ts';
+import { levelFor, TONES, type ToneName } from './tones.ts';
 import { Stage } from './view/stage.ts';
 
 const STEP = 1 / 120;
@@ -86,7 +86,7 @@ function showChoice(): void {
 function start(): void {
   if (startButton.disabled || !menu.checkVisibility()) return;
   sound.unlock();
-  run = new Run(shiftLength, LEVELS[level]);
+  run = new Run(shiftLength, levelFor(TONES[tone], level));
   startButton.blur();
   menu.hidden = true;
   hud.hidden = false;

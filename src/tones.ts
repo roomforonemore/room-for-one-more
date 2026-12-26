@@ -1,6 +1,7 @@
+import { LEVELS, type Level, type LevelName } from './game/tuning.ts';
 import type { Flaw } from './view/cast.ts';
 
-/** A tone changes how the game looks, sounds, and reads. It never changes the rules or the timing. */
+/** A tone changes how the game looks, sounds, and reads. It never changes the rules, and `levelFor` has all it changes about the timing. */
 
 /** Two values: at the start of a shift, and at the end. */
 type Range = readonly [start: number, end: number];
@@ -37,6 +38,8 @@ export interface Tone {
   species: readonly Species[];
   /** What can be wrong with a monster dressed as a guest. */
   flaws: readonly Flaw[];
+  /** How fast everyone walks on Hard, where 1 is normal. */
+  hardPace: number;
   /** How far into a shift monsters start dressing as guests, 0–1. */
   disguiseFrom: number;
   /** Human proportions, sculpted faces, and real shadows, in place of the cartoon style. */
@@ -90,6 +93,7 @@ export const TONES = {
     },
     species: ['lanky', 'zombie', 'chomper'],
     flaws: ['head', 'grin', 'neck', 'jaw'],
+    hardPace: 1,
     disguiseFrom: 0.3,
     lifelike: false,
     scare: { blackout: 0, gap: 0.5, shake: 0.03 },
@@ -143,6 +147,7 @@ export const TONES = {
     },
     species: ['faceless', 'crawler', 'widow'],
     flaws: ['head', 'grin', 'neck', 'jaw', 'spin'],
+    hardPace: 1.1,
     disguiseFrom: 0.15,
     lifelike: true,
     scare: { blackout: 0.07, gap: 0.3, shake: 0.06 },
@@ -172,6 +177,11 @@ export const TONES = {
 } as const satisfies Record<string, Tone>;
 
 export type ToneName = keyof typeof TONES;
+
+/** A difficulty level, as it plays in this tone. */
+export function levelFor(tone: Tone, level: LevelName): Level {
+  return { ...LEVELS[level], pace: level === 'hard' ? tone.hardPace : 1 };
+}
 
 /** Brightness of one failing lamp, 0–1. Slow dips instead of strobing, and never fully dark. */
 export function flicker(time: number, lamp: number, amount: number): number {

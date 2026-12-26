@@ -7,8 +7,8 @@ import { CHORDS, MELODY, STEPS_PER_BAR } from '../src/audio/tune.ts';
 import { distanceAt, floorName, generateFloor, type Rng, type Walker } from '../src/game/floor.ts';
 import { PleaDeck } from '../src/game/pleas.ts';
 import { Run } from '../src/game/run.ts';
-import { LEVELS, TUNING as T, type Level } from '../src/game/tuning.ts';
-import { flicker, TONES } from '../src/tones.ts';
+import { LEVELS, TUNING as T, type Level, type LevelName } from '../src/game/tuning.ts';
+import { flicker, levelFor, TONES } from '../src/tones.ts';
 import { between, close, closeness, EYE_HEIGHT, faceToFace, wide } from '../src/view/framing.ts';
 import { gapingHead } from '../src/view/gape.ts';
 import { grinningHead } from '../src/view/smile.ts';
@@ -29,8 +29,11 @@ function seeded(seed: number): Rng {
   };
 }
 
+/** Every difficulty in every mood. */
+const EVERY_LEVEL = Object.values(TONES).flatMap((tone) => (Object.keys(LEVELS) as LevelName[]).map((name) => levelFor(tone, name)));
+
 function eachFloor(check: (floor: ReturnType<typeof generateFloor>, level: Level) => void) {
-  for (const level of Object.values(LEVELS)) {
+  for (const level of EVERY_LEVEL) {
     for (const length of [5, 10, 20, Infinity]) {
       for (let seed = 0; seed < 150; seed++) {
         const rng = seeded(seed);
@@ -93,9 +96,22 @@ Deno.test('every floor leaves a fair window to press in', () => {
   eachFloor(({ walkers }, level) => {
     const monster = walkers.find((w) => w.kind === 'monster')!;
     const lastPerson = walkers.findLast((w) => w.kind === 'person');
-    if (lastPerson) assert.ok(monster.arriveAt - lastPerson.arriveAt >= level.gapMin - 1e-9);
+    if (lastPerson) assert.ok(monster.arriveAt - lastPerson.arriveAt >= level.gapMin / level.pace! - 1e-9);
     assert.ok(monster.arriveAt >= T.minReaction - 1e-9);
   });
+});
+
+Deno.test('on Hard in truly scary, everyone sets out from the same place and walks 10% faster', () => {
+  assert.equal(levelFor(TONES.scary, 'normal').pace, 1);
+  assert.equal(levelFor(TONES.spooky, 'hard').pace, 1);
+  for (let seed = 0; seed < 200; seed++) {
+    const usual = generateFloor(5, 5, LEVELS.hard, seeded(seed)).walkers;
+    generateFloor(5, 5, levelFor(TONES.scary, 'hard'), seeded(seed)).walkers.forEach((w, i) => {
+      if (w.lurker) return;
+      assert.ok(Math.abs(w.speed / usual[i]!.speed - 1.1) < 1e-9);
+      assert.ok(Math.abs(distanceAt(w, -T.openTime) - distanceAt(usual[i]!, -T.openTime)) < 1e-9);
+    });
+  }
 });
 
 Deno.test('the lurker stays out of sight until everyone has crossed the line', () => {
@@ -353,7 +369,7 @@ Deno.test('a turning head goes all the way around, one way only, and keeps going
 
 Deno.test('people walk from the hallway to their spot without jumping, whenever the button is pressed', () => {
   const FRAME = 1 / 240;
-  for (const speed of [1.3, 2.5]) {
+  for (const speed of [1.3, 2.5, 2.75]) {
     for (const lane of [0.72, -0.72, 0.36, -0.36]) {
       // Pressed just as they cross, partway in, or not until they're settled.
       for (const cutoff of [5, 5.2, 5.5, 9]) {
