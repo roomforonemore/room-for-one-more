@@ -44,6 +44,8 @@ export class Stage {
   private frames!: { wide: Frame; close: Frame };
   private frame!: Frame;
   private eyeZ = 0;
+  /** The shaft wall covers the whole doorway, so nobody in the hallway can be seen. */
+  private covered = false;
   /** How hard the doors are being hit right now, 0–1. */
   private shake = 0;
   /** Where along the doors something is looking in, if anything is. */
@@ -131,6 +133,7 @@ export class Stage {
     const leaving = run !== null && run.clock >= 0;
     shaft.visible = !run || riding;
     shaft.position.y = leaving ? slide : Math.max(slide, SHAFT.clear - SHAFT.length);
+    this.covered = shaft.visible && shaft.position.y <= 0 && shaft.position.y + SHAFT.length >= DOOR.height;
 
     this.shake = 0;
     this.atWindow = null;
@@ -256,7 +259,7 @@ export class Stage {
     }
     const { aside, turn } = emerging(w, run.clock);
     const burst = bursting(w, now(run));
-    root.visible = distance <= T.hallLength + 0.01 && !run.isHidden(w, now(run));
+    root.visible = !this.covered && distance <= T.hallLength + 0.01 && !run.isHidden(w, now(run));
     root.position.set(x + aside, up + (burst?.up ?? 0), -ahead - (burst?.back ?? 0));
     root.rotation.set(burst?.crouch ?? 0, turn, 0);
     figure.pose({ stride: -ahead - Math.abs(aside), moving: moving * (burst?.moving ?? 1), time, plead: w.kind === 'person' ? 1 - moving : 0, hit });
