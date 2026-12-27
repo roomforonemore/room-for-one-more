@@ -497,13 +497,24 @@ function dress(costume: Costume, look: number, eyes: 'living' | 'staring', mouth
   }
 }
 
+/** Anything smaller than this has a shadow too small to see. Radius, in meters. */
+const SPECK = 0.045;
+
+/** Shadows are a second drawing of everything that casts one, so only what adds to the outline does. */
+function castsShadow({ geometry, material }: THREE.Mesh): boolean {
+  // Unlit parts are the insides of mouths.
+  const { alphaTest, transparent } = material as THREE.Material;
+  if (alphaTest || transparent || material instanceof THREE.MeshBasicMaterial || geometry.userData.hugsSkull) return false;
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  return geometry.boundingSphere!.radius > SPECK;
+}
+
 export function buildLifelike({ look, speed }: Walker, { costume, species, flaw }: Role): Build {
   const build = species ? buildHorror(species, speed) : buildGuest(costume, look, flaw);
   build.bones.root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    // Fur sets this for itself, one layer only.
-    const { alphaTest, transparent } = o.material as THREE.MeshStandardMaterial;
-    if (!alphaTest && !transparent) o.castShadow = true;
+    // Fur and the torn gown have already said so for themselves.
+    o.castShadow ||= castsShadow(o);
     o.receiveShadow = true;
   });
   return build;

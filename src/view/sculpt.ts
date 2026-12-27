@@ -228,6 +228,8 @@ export function scalpHair(style: string, front: number, back: number, lift: numb
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.setIndex(grid(columns, rows));
     g.computeVertexNormals();
+    // The head underneath casts the same shadow.
+    g.userData.hugsSkull = true;
     return g;
   });
 }
