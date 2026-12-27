@@ -37,6 +37,7 @@ export class Stage {
   private tone: Tone;
   private hotel: Hotel;
   private figures: Figure[] = [];
+  private readonly settled = new WeakSet<Figure>();
   private waiting: Role[] = [];
   private readonly rehearsed: Figure[] = [];
   private shownFloor: Floor | null = null;
@@ -249,6 +250,11 @@ export class Stage {
       root.position.set(x, 0, z);
       root.rotation.y = turn;
       figure.pose({ stride, moving, time });
+      // Settled beside you, with nothing in sight for a shadow to fall on.
+      if (moving === 0 && !this.settled.has(figure)) {
+        this.settled.add(figure);
+        root.traverse((o) => void (o.castShadow = false));
+      }
       return;
     }
 
