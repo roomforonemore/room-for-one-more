@@ -211,6 +211,8 @@ export function head(kind: FaceKind): THREE.BufferGeometry {
 export function scalpHair(style: string, front: number, back: number, lift: number): THREE.BufferGeometry {
   return shared(`hair:${style}`, () => {
     const [columns, rows] = [120, 70];
+    /** Points below the hairline, which are tucked inside the head. */
+    const buried: boolean[] = [];
     const positions: number[] = [];
     const uvs: number[] = [];
     eachPoint(columns, rows, (x, y, z, i) => {
@@ -220,6 +222,7 @@ export function scalpHair(style: string, front: number, back: number, lift: numb
       const full = smoothstep(p.y - line, 0.004, 0.035);
       const lock = 0.0035 * Math.sin(Math.atan2(x, z) * 46 + y * 6) + 0.002 * noise(i % 97);
       p.addScaledVector(new THREE.Vector3(x, y, z), grown * (lift * (0.35 + 0.65 * full) + lock * full) - (1 - grown) * 0.02);
+      buried.push(grown === 0);
       positions.push(p.x, p.y, p.z);
       uvs.push(Math.atan2(x, z) * 2, y * 0.6);
     });
@@ -228,6 +231,12 @@ export function scalpHair(style: string, front: number, back: number, lift: numb
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.setIndex(grid(columns, rows));
     g.computeVertexNormals();
+    // Nobody sees what's inside, so it isn't drawn.
+    const all = Array.from(g.getIndex()!.array);
+    g.setIndex(all.filter((_, i) => {
+      const corner = i - (i % 3);
+      return !(buried[all[corner]!] && buried[all[corner + 1]!] && buried[all[corner + 2]!]);
+    }));
     // The head underneath casts the same shadow.
     g.userData.hugsSkull = true;
     return g;
