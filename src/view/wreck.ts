@@ -9,6 +9,7 @@ const RADIUS = 0.68;
 const BOARDS = 18;
 const CHUNKS = 46;
 const PUFFS = 9;
+const PLASTER = new THREE.Color(0xa39c88);
 /** Seconds until everything has come to rest. */
 const SETTLED = 2.5;
 
@@ -20,6 +21,8 @@ export class Wreck {
   private readonly dust: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly look: Look;
   private readonly part = new THREE.Object3D();
+  /** Everything has landed, so there's nothing to update until the next one. */
+  private still = false;
 
   constructor(look: Look) {
     this.look = look;
@@ -47,9 +50,12 @@ export class Wreck {
   /** `age` is seconds since it broke through. Null, or an age below 0, is no hole at all. */
   show(at: { by: 'ceiling' | 'floor'; x: number; z: number; age: number } | null): void {
     if (!at || at.age < 0) {
+      this.still = false;
       this.root.position.y = -50;
       return;
     }
+    if (this.still) return;
+    this.still = at.age >= SETTLED;
     const { by, x, z } = at;
     const age = Math.min(at.age, SETTLED);
     const above = by === 'ceiling';
@@ -109,6 +115,6 @@ export class Wreck {
     }
     this.dust.instanceMatrix.needsUpdate = true;
     this.dust.material.opacity = 0.85 * Math.min(1, age / 0.05) * Math.max(0, 1 - age / 1.9) ** 1.5;
-    this.dust.material.color.set(above ? this.look.hallCeiling : this.look.wood).lerp(new THREE.Color(0xa39c88), 0.7);
+    this.dust.material.color.set(above ? this.look.hallCeiling : this.look.wood).lerp(PLASTER, 0.7);
   }
 }
