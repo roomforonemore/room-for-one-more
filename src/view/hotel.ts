@@ -14,7 +14,7 @@ const CAR = { width: 3, height: 2.6, depth: 3 };
 const PANE = { width: 0.5, bottom: 0.95, top: 2 };
 /** The stretch of wall that slides past the glass between floors. */
 export const SHAFT = { length: 9.6, clear: DOOR.height + 0.15 };
-export const HALL = { width: WALL * 2, height: CEILING, length: T.hallLength + 3 };
+const HALL = { width: WALL * 2, height: CEILING, length: T.hallLength + 3 };
 /** Pilasters down the hallway, evenly spaced so distance is easy to read. */
 const BAY = { first: -2, length: 2.5 };
 /** Every second pilaster, as far as the lights matter, holds a pair of sconces. */
@@ -109,6 +109,7 @@ export class Hotel {
       if (!(o instanceof THREE.Mesh)) return;
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();
+      if (o instanceof THREE.InstancedMesh) o.dispose();
     });
     this.dial.material.map?.dispose();
     for (const thing of this.owned) thing.dispose();

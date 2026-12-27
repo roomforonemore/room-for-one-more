@@ -67,7 +67,7 @@ export function bones(hip: number, hipWidth: number, shoulder: number, shoulderW
   return { root, legs, torso, arms, head };
 }
 
-export interface Outfit {
+interface Outfit {
   skin: THREE.Material;
   top: THREE.Material;
   bottom: THREE.Material;

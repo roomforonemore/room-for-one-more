@@ -1,7 +1,6 @@
 {
   "version": "5",
   "specifiers": {
-    "npm:@types/node@^26.6.12": "26.6.12",
     "npm:@types/three@0.188": "0.188.0",
     "npm:three@0.188": "0.188.0",
     "npm:typescript@^7.1.2": "7.1.2",
@@ -442,7 +441,6 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
-        "npm:@types/node@^26.6.12",
         "npm:@types/three@0.188",
         "npm:three@0.188",
         "npm:typescript@^7.1.2",

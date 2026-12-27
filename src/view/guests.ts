@@ -10,7 +10,7 @@ const FACE_Y = 0.2;
 const SKIN = [0xf2c9a5, 0xe0a97c, 0xb97d50, 0x8a5636, 0x5f3a25];
 const HAIR = [0x241a16, 0x4a2c1a, 0x8a4b22, 0xc99a4b, 0x111318];
 
-export interface Guest {
+interface Guest {
   bones: Bones;
   scale: number;
   eyes: THREE.Object3D[];
@@ -25,7 +25,7 @@ export interface Guest {
   held?: THREE.Object3D;
 }
 
-export interface GuestOptions {
+interface GuestOptions {
   /** 0–1, picks skin and hair. */
   look: number;
   /** Overrides the skin color. */

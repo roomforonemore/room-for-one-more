@@ -11,7 +11,7 @@ export type Phase =
   | 'caught'
   | 'over';
 
-export type Ending = 'caught' | 'fired' | 'finished';
+type Ending = 'caught' | 'fired' | 'finished';
 
 /** One playthrough. Knows nothing about rendering: call `update` and read the fields. */
 export class Run {

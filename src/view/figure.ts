@@ -11,7 +11,7 @@ import { butt, pound } from './shutout.ts';
 const { lerp, smoothstep } = THREE.MathUtils;
 const FACE_Y = HUMAN.face - HUMAN.neck;
 
-export interface Pose {
+interface Pose {
   /** Distance walked, in meters. */
   stride: number;
   /** 1 = walking, 0 = standing still. */

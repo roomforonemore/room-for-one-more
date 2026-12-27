@@ -204,7 +204,7 @@ menu.addEventListener('change', () => {
     applyTone();
   }
   stage.calm = calm;
-document.body.classList.toggle('calm', calm);
+  document.body.classList.toggle('calm', calm);
   saveShiftLength(shiftLength);
   saveLevel(level);
   saveTone(tone);

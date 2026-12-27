@@ -22,7 +22,7 @@ const BLOWS = [
   { at: 1.95, with: 'head' },
 ] as const;
 
-export interface ShutOut {
+interface ShutOut {
   x: number;
   /** Meters to the doors. */
   ahead: number;

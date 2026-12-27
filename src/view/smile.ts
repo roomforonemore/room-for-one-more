@@ -68,7 +68,7 @@ function outward(lip: THREE.Vector3[], i: number): THREE.Vector3 {
   return new THREE.Vector3(a.z - b.z, 0, b.x - a.x).normalize();
 }
 
-export interface GrinningParts {
+interface GrinningParts {
   face: THREE.BufferGeometry;
   gums: THREE.BufferGeometry;
   teeth: THREE.BufferGeometry;

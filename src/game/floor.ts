@@ -2,7 +2,7 @@ import { only } from '../testing.ts';
 import { TUNING as T, type Level } from './tuning.ts';
 
 export type Rng = () => number;
-export type Kind = 'person' | 'monster';
+type Kind = 'person' | 'monster';
 
 export interface Walker {
   id: number;
@@ -20,7 +20,7 @@ export interface Walker {
   entrance?: Entrance;
 }
 
-export interface Entrance {
+interface Entrance {
   by: 'room' | 'ceiling' | 'floor';
   /** Meters from the line. */
   away: number;
@@ -50,7 +50,7 @@ export interface Floor {
  * 0 on the first floor. A fixed shift reaches 1 on its last floor, however long it is;
  * an endless one (`shiftLength` of Infinity) only approaches 1.
  */
-export function progress(floor: number, shiftLength: number): number {
+function progress(floor: number, shiftLength: number): number {
   if (shiftLength === Infinity) return 1 - Math.exp(-(floor - 1) / T.endlessRamp);
   return Math.min(1, (floor - 1) / Math.max(1, shiftLength - 1));
 }
@@ -64,7 +64,7 @@ export function floorName(stop: number, shiftLength: number): string {
 }
 
 /** Least time between the last person and the first monster. */
-export function monsterGap(level: Level, hard: number): number {
+function monsterGap(level: Level, hard: number): number {
   return level.gapStart + (level.gapMin - level.gapStart) * hard;
 }
 

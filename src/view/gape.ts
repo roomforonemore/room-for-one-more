@@ -54,7 +54,7 @@ export function morphing(shut: number[], open: number[], index: number[] | null,
   return g;
 }
 
-export interface CutFace {
+interface CutFace {
   /** Every point of the shut face, and whether it's on the lower side of the cut. */
   points: { at: THREE.Vector3; below: boolean }[];
   index: number[];
@@ -105,7 +105,7 @@ export function cutFace(kind: FaceKind, half: number): CutFace {
   return { points, index, colors: whole.getAttribute('color').array, top, bottom };
 }
 
-export interface GapingParts {
+interface GapingParts {
   face: THREE.BufferGeometry;
   gullet: THREE.BufferGeometry;
   teeth: THREE.BufferGeometry;
