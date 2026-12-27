@@ -1,3 +1,4 @@
+import { clamp, ease } from '../math.ts';
 import type { Walker } from '../game/floor.ts';
 import { TUNING as T } from '../game/tuning.ts';
 
@@ -7,9 +8,6 @@ export const CEILING = 2.9;
 const UNDER = 2.45;
 /** How far a leap out of the floor carries, so it doesn't land back in the hole. */
 export const LEAP = 0.8;
-
-const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-const ease = (t: number) => t * t * (3 - 2 * t);
 
 /**
  * How a monster that breaks into the hallway is getting on with it. `up` is meters off the floor, `back` is meters

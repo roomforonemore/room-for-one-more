@@ -1,4 +1,5 @@
 import { LEVELS, type Level, type LevelName } from './game/tuning.ts';
+import { noise } from './math.ts';
 import type { Flaw } from './view/cast.ts';
 
 /** A tone changes how the game looks, sounds, and reads. It never changes the rules, and `levelFor` has all it changes about the timing. */
@@ -198,10 +199,7 @@ const DIM = { every: 1.8, chance: 0.5, lasts: 0.5, to: 0.5, fade: 0.03 };
 /** Brightness of the picture, 0–1. Never twice within a second, to stay well clear of strobing. */
 export function dimming(time: number): number {
   const slot = Math.floor(time / DIM.every);
-  const roll = (salt: number) => {
-    const x = Math.sin((slot % 9973) * 78.233 + salt * 37.7) * 43758.5453;
-    return x - Math.floor(x);
-  };
+  const roll = (salt: number) => noise((slot % 9973) + salt * 0.31);
   if (roll(1) > DIM.chance) return 1;
   // Anywhere early enough to leave a second before the next slot can start.
   const into = time - slot * DIM.every - roll(2) * (DIM.every - DIM.lasts - 1);

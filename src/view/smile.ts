@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { noise } from '../math.ts';
 import { cutFace, morphing } from './gape.ts';
-import { MOUTH, noise, shared, SKULL, type FaceKind } from './sculpt.ts';
+import { MOUTH, shared, SKULL, type FaceKind } from './sculpt.ts';
 
 /**
  * A face pulled into a grin far too big for it. The smile is cut into the skin: the corners are hauled up into the

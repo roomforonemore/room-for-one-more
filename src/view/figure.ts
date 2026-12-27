@@ -1,11 +1,11 @@
 import * as THREE from 'three';
+import { noise } from '../math.ts';
 import type { Walker } from '../game/floor.ts';
 import { add, bones, disposeMaterials, glow, human, HUMAN, maw, paint, type Bones } from './body.ts';
 import type { Role } from './cast.ts';
 import { crescent } from './crescent.ts';
 import { dressGuest } from './guests.ts';
 import { buildLifelike } from './lifelike.ts';
-import { noise } from './sculpt.ts';
 import { butt, pound } from './shutout.ts';
 
 const { lerp, smoothstep } = THREE.MathUtils;

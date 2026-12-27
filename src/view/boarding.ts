@@ -1,3 +1,4 @@
+import { clamp, ease } from '../math.ts';
 import type { Walker } from '../game/floor.ts';
 import { TUNING as T } from '../game/tuning.ts';
 
@@ -12,9 +13,6 @@ const SETTLE_TIME = 0.75;
 const DOORWAY_SPEED = 1.9;
 /** Half the width of a person, plus a little. */
 const ELBOW_ROOM = 0.28;
-
-const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-const ease = (t: number) => t * t * (3 - 2 * t);
 
 /** Goes from a to b in `time`, starting and ending at the given speeds, so joined moves don't jerk. */
 function glide(a: number, b: number, speedA: number, speedB: number, time: number, t: number): number {

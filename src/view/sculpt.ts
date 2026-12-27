@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noise } from '../math.ts';
 
 /**
  * Smooth, organic shapes and painted surfaces for the lifelike figures. Everything here is cached and shared
@@ -12,12 +13,6 @@ const cache = new Map<string, unknown>();
 export function shared<T>(key: string, make: () => T): T {
   if (!cache.has(key)) cache.set(key, make());
   return cache.get(key) as T;
-}
-
-/** Repeatable noise, so a cached shape is the same every time. */
-export function noise(seed: number): number {
-  const x = Math.sin(seed * 127.1 + 11.3) * 43758.5453;
-  return x - Math.floor(x);
 }
 
 /** One cross-section: height, half-width, half-depth, and how far forward it sits. */
@@ -399,7 +394,7 @@ export function hair(color: THREE.ColorRepresentation, wet = false): THREE.MeshS
   return new THREE.MeshStandardMaterial({ color, map: strands(), bumpMap: strands(), bumpScale: 2, roughness: wet ? 0.35 : 0.62, side: THREE.DoubleSide });
 }
 
-/** Six layers of thinning hairs over a shape. */
+/** Layers of thinning hairs over a shape. */
 export function fur(shape: THREE.BufferGeometry, key: string, color: THREE.ColorRepresentation): THREE.Group {
   const hairs = canvas('fur', 256, (g, size) => {
     g.fillStyle = '#000';

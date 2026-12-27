@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { noise } from '../math.ts';
 import type { Walker } from '../game/floor.ts';
 import { glow } from './body.ts';
 import { gapingHead } from './gape.ts';
@@ -18,7 +19,6 @@ import {
   type LoftOptions,
   longHair,
   MOUTH,
-  noise,
   type Ring,
   scalpHair,
   shared,

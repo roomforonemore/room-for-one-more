@@ -1,3 +1,4 @@
+import { clamp, ease } from '../math.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
 import { DOOR } from './boarding.ts';
@@ -22,9 +23,6 @@ const WIDEST = tan(78 / 2);
 const LANE_EDGE = 1.1;
 /** Pixels at the bottom of a tall screen that the button covers, and a little more. The line has to stay above it. */
 const BUTTON_ROOM = 150;
-
-const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-const ease = (t: number) => t * t * (3 - 2 * t);
 
 /** Shows the whole doorway. On tall screens, steps back and then widens until it fits. */
 export function wide(width: number, height: number): Frame {

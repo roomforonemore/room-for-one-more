@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { head, HEAD_GRID, MOUTH, noise, shared, SKULL, type FaceKind } from './sculpt.ts';
+import { noise } from '../math.ts';
+import { head, HEAD_GRID, MOUTH, shared, SKULL, type FaceKind } from './sculpt.ts';
 
 /**
  * A face that opens. The lips are really cut, and everything below the eyes stretches with the jaw, so an

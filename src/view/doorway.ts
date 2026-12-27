@@ -1,3 +1,4 @@
+import { clamp, ease } from '../math.ts';
 import type { Walker } from '../game/floor.ts';
 import { TUNING as T } from '../game/tuning.ts';
 
@@ -5,9 +6,6 @@ import { TUNING as T } from '../game/tuning.ts';
 export const WALL = 1.8;
 /** How far beyond the wall someone waits, so that no part of them shows. */
 const INSIDE = 0.4;
-
-const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-const ease = (t: number) => t * t * (3 - 2 * t);
 
 /**
  * How someone from a room is getting on with coming out of it. `aside` is meters still to go sideways to their lane,

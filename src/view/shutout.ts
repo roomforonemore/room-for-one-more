@@ -1,3 +1,4 @@
+import { clamp, ease } from '../math.ts';
 import type { Walker } from '../game/floor.ts';
 import type { Run } from '../game/run.ts';
 import { TUNING as T } from '../game/tuning.ts';
@@ -20,9 +21,6 @@ const BLOWS = [
   { at: 1.62, with: 0 },
   { at: 1.95, with: 'head' },
 ] as const;
-
-const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-const ease = (t: number) => t * t * (3 - 2 * t);
 
 export interface ShutOut {
   x: number;

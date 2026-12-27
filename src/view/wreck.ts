@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { noise } from '../math.ts';
 import type { Look } from '../tones.ts';
 import { CEILING } from './breach.ts';
-import { canvas, noise } from './sculpt.ts';
+import { canvas } from './sculpt.ts';
 
 const RADIUS = 0.68;
 /** Broken boards left sticking out around the hole, then pieces that fly. */

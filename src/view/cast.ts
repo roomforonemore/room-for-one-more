@@ -1,4 +1,5 @@
 import type { Floor, Walker } from '../game/floor.ts';
+import { noise } from '../math.ts';
 import { only } from '../testing.ts';
 import type { Species, Tone } from '../tones.ts';
 
@@ -6,8 +7,7 @@ export const COSTUMES = ['bellhop', 'socialite', 'businessman', 'kid', 'tourist'
 export type Costume = (typeof COSTUMES)[number];
 
 /** The one thing wrong with a monster dressed as a guest. */
-export const FLAWS = ['head', 'grin', 'neck', 'jaw', 'spin'] as const;
-export type Flaw = (typeof FLAWS)[number];
+export type Flaw = 'head' | 'grin' | 'neck' | 'jaw' | 'spin';
 
 /** Who a walker appears to be. People have neither a species nor a flaw; monsters have exactly one. */
 export interface Role {
@@ -26,8 +26,7 @@ export function disguiseChance(disguise: number, from: number): number {
 
 /** A repeatable 0–1 value from a walker's look, different for each salt. */
 function roll(w: Walker, salt: number): number {
-  const x = Math.sin((w.look + 1) * 127.1 + salt * 311.7) * 43758.5453;
-  return x - Math.floor(x);
+  return noise(w.look + salt * 2.45);
 }
 
 const pick = <T>(from: readonly T[], at: number) => from[Math.floor(at * from.length)]!;
